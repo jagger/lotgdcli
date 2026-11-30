@@ -39,10 +39,6 @@ class Status(unittest.TestCase):
         self.assertIn("37 rounds", s["buffs"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeNav:
     def __init__(self, label, href="x.php"):
         self.label, self.href = label, href
@@ -73,3 +69,81 @@ class FarmAction(unittest.TestCase):
     def test_unknown_never_picks_pvp_or_shops(self):
         from lotgd.mcp_server import farm_action
         self.assertEqual(farm_action(self.page("Slay Other Players", "MightyE's Weaponry", "Ye Olde Bank"))[0], "unknown")
+
+
+
+class FarmBank(unittest.TestCase):
+    """_farm_bank walks forest -> village -> bank -> deposit -> village -> forest."""
+
+    def setUp(self):
+        import lotgd.mcp_server as ms
+        self.ms = ms
+        self._orig = ms._request
+        ms._request = lambda fn, *a: fn(*a)  # skip the rate limiter and daily counter
+
+    def tearDown(self):
+        self.ms._request = self._orig
+
+    def client(self, gold, skip=None):
+        from lotgd.parser import Form, Field, Page
+        nav = lambda label, href: FakeNav(label, href)
+        deposit_form = Form("bank.php?op=depositfinish", "post", [Field("amount", "text")],
+                            [("", "", "Deposit")])
+        pages = {
+            "forest": ("The Forest", [nav("Return to Kinhaven", "village.php")], []),
+            "village": ("Kinhaven Square", [nav("Ye Olde Bank", "bank.php"), nav("Forest", "forest.php")], []),
+            "bank": ("Ye Olde Bank", [nav("Deposit", "bank.php?op=deposit")], []),
+            "deposit": ("Ye Olde Bank", [], [deposit_form]),
+            "done": ("Ye Olde Bank", [nav("Return to Kinhaven", "village.php")], []),
+        }
+        route = {"forest.php": "forest", "village.php": "village", "bank.php": "bank",
+                 "bank.php?op=deposit": "deposit"}
+        if skip:
+            pages["village"] = ("Kinhaven Square", [n for n in pages["village"][1] if skip not in n.href], [])
+        test = self
+
+        class C:
+            def __init__(c):
+                c.gold, c.sent, c.visited = gold, [], []
+                c.page = c.make("forest")
+
+            def make(c, key):
+                title, navs, forms = pages[key]
+                c.visited.append(key)
+                return Page("", title, None, navs, forms, [("Gold", str(c.gold))], "")
+
+            def get(c, href):
+                c.page = c.make(route[href])
+                return c.page
+
+            def submit(c, form, values, button):
+                c.sent.append(dict(values))
+                c.gold -= int(values["amount"])
+                c.page = c.make("done")
+                return c.page
+        return C()
+
+    def test_deposits_everything_above_keep_and_returns_to_forest(self):
+        c = self.client(500)
+        n, err = self.ms._farm_bank(c, 150)
+        self.assertEqual((n, err), (350, None))
+        self.assertEqual(c.sent, [{"amount": "350"}])
+        self.assertEqual(c.gold, 150)
+        self.assertEqual(c.visited, ["forest", "village", "bank", "deposit", "done", "village", "forest"])
+        self.assertEqual(c.page.title, "The Forest")
+
+    def test_nothing_to_deposit_sends_nothing(self):
+        c = self.client(100)
+        self.assertEqual(self.ms._farm_bank(c, 150), (0, None))
+        self.assertEqual((c.sent, c.visited), ([], ["forest"]))
+
+    def test_missing_bank_link_stops_with_error(self):
+        c = self.client(500, skip="bank.php")
+        n, err = self.ms._farm_bank(c, 0)
+        self.assertEqual(n, 0)
+        self.assertIn("no bank link", err)
+        self.assertEqual(c.sent, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
