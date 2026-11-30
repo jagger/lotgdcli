@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- **`lotgd_farm` banks:** new `bank_over` (default 300; 0 = off) and `bank_keep` (default 150). Between fights it deposits gold above `bank_keep` once gold on hand passes `bank_over`, and banks the rest when the run ends, since dying loses all gold on hand. Only visits village, bank and forest. The summary now reports `banked`.
+
 ### Added
 - **Skill:** documents `lotgd_farm`.
 - **`lotgd_farm`:** `fairy="auto"` accepts the gem fairy only while gems > `keep_gems` (default 1).
