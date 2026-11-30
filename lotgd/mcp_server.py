@@ -524,6 +524,43 @@ def _label(nav):
     return re.sub(r"^\(.\)\s*", "", nav.label).strip()
 
 
+def _farm_bank(c, keep):
+    """Deposit gold above `keep` from a forest page and come back to the forest menu.
+
+    Returns (amount deposited, error or None). Only visits village, bank and forest."""
+    page = c.page
+    gold = status_of(page).get("gold") or 0
+    n = gold - max(keep, 0)
+    if n <= 0:
+        return 0, None
+    back = _nav(page, r"^village\.php")
+    if not back:
+        return 0, "no village link to bank from"
+    page = _request(c.get, back.href)
+    go = _nav(page, r"^bank\.php(\?c=|$)")
+    if not go:
+        return 0, "no bank link in the village"
+    page = _request(c.get, go.href)
+    step = _nav(page, r"bank\.php\?op=deposit")
+    if not step:
+        return 0, "bank has no deposit option"
+    page = _request(c.get, step.href)
+    form = next((f for f in page.forms if "bank.php" in (f.action or "")), None)
+    field = next((x for x in (form.fields if form else []) if x.kind == "text"), None)
+    if not field:
+        return 0, "bank deposit form not found"
+    page = _request(c.submit, form, {field.name: str(n)}, form.buttons[0])
+    back = _nav(page, r"^village\.php")
+    if not back:
+        return n, "deposited but no way back to the village"
+    page = _request(c.get, back.href)
+    forest = _nav(page, r"^forest\.php")
+    if not forest:
+        return n, "deposited but no forest link in the village"
+    _request(c.get, forest.href)
+    return n, None
+
+
 def farm_action(page, fairy="decline"):
     """What the forest-farm loop should do on this page, as (kind, nav).
 
@@ -546,7 +583,8 @@ def farm_action(page, fairy="decline"):
 
 @mcp.tool()
 def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
-               heal_below_pct: int = 60, max_requests: int = 120, keep_gems: int = 1) -> str:
+               heal_below_pct: int = 60, max_requests: int = 120, keep_gems: int = 1,
+               bank_over: int = 300, bank_keep: int = 150) -> str:
     """Run the forest-fight loop for you and return only a short summary.
 
     Start from the forest menu (or the healer's hut). Repeats: Look for Something to
@@ -554,10 +592,14 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
     ("mix"), then presses Fight until the fight ends. Heals at the healer when HP is
     below heal_below_pct (stops if it can't afford the potion). The gem fairy is
     declined (fairy="decline"), accepted ("accept"), or accepted only while you hold more
-    than keep_gems gems (fairy="auto", default keep 1). It stops when `kills` fights are
+    than keep_gems gems (fairy="auto", default keep 1). Between fights, when gold on
+    hand passes bank_over (default 300; 0 turns banking off) it deposits everything above
+    bank_keep (default 150, so the healer stays affordable) and returns to the forest,
+    since dying loses all gold on hand; any gold left over is banked when the run ends. It stops when `kills` fights are
     won, max_requests requests are used (about 1.5 s each), the daily cap is near, HP
     drops below 25% mid-fight, you die, or any page it doesn't recognise. It never
-    runs from a fight, buys gear, banks, chats, mails or attacks players. It obeys the
+    runs from a fight, buys gear, chats, mails or attacks players, and only visits the
+    village, bank and forest to deposit. It obeys the
     same rate limit and daily cap as every other tool."""
     with _lock:
         c = _get_client()
@@ -566,6 +608,7 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
         start = status_of(c.page)
         used0, won, fairies, heals, thrills, step = _count(), 0, 0, 0, 0, 0
         accepted = 0
+        banked = 0
         stop = "finished"
         kills = max(1, min(int(kills), 500))
         mode = mode if mode in ("look", "thrill", "mix") else "look"
@@ -602,6 +645,13 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
                 if re.search(r"you have slain", after.body.plain, re.I):
                     won += 1
             elif kind == "forest":
+                if bank_over > 0 and (st.get("gold") or 0) > bank_over:
+                    n, err = _farm_bank(c, bank_keep)
+                    banked += n
+                    if err:
+                        stop = f"bank trip failed: {err}"
+                        break
+                    continue
                 if hp is not None and mx and hp * 100 < heal_below_pct * mx:
                     go = _nav(page, r"^healer\.php(\?c=|$)")
                     if not go:
@@ -626,6 +676,12 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
             else:
                 stop = f"unrecognised page {page.title!r}; take over"
                 break
+        if bank_over > 0 and stop in ("finished", "request budget for this call used up") \
+                and farm_action(c.page)[0] == "forest" and (status_of(c.page).get("gold") or 0) > bank_keep:
+            n, err = _farm_bank(c, 0)
+            banked += n
+            if err:
+                stop += f"; final bank failed: {err}"
         end = status_of(c.page)
 
         def d(k):
@@ -633,7 +689,7 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
 
         return (f"farm: {stop}. kills {won}, fairies {fairies} ({fairy}, {accepted} accepted), heals {heals}, thrills {thrills}, "
                 f"requests {_count() - used0} (today {_count()}/{MAX_REQUESTS}).\n"
-                f"gold {start.get('gold')}->{end.get('gold')} ({d('gold'):+}), gems {d('gems'):+}, "
+                f"gold {start.get('gold')}->{end.get('gold')} ({d('gold'):+}), banked {banked}, gems {d('gems'):+}, "
                 f"xp {d('xp'):+} (now {end.get('xp')}), hp {end.get('hp')}/{end.get('max_hp')}, "
                 f"turns {end.get('turns')}, page {end.get('page')!r}.")
 
