@@ -666,7 +666,17 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
                     if cost and st.get("gold") is not None and cost > st["gold"]:
                         stop = f"full heal costs {cost}, have {st['gold']}"
                         break
-                    _request(c.get, buy.href)
+                    after = _request(c.get, buy.href)
+                    hp_after = status_of(after).get("hp")
+                    if hp_after is None or (hp is not None and hp_after <= hp):
+                        # The full-heal button shows no price, so a poor character only finds
+                        # out here. Go back to the forest and stop instead of looping.
+                        out = _nav(after, r"^forest\.php")
+                        if out:
+                            _request(c.get, out.href)
+                        stop = (f"heal failed at HP {hp}/{mx} with {st.get('gold')} gold "
+                                f"(full heal costs more; raise bank_keep or lower bank_over)")
+                        break
                     heals += 1
                     continue
                 step += 1

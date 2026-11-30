@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- **`lotgd_farm` heal check:** if the full heal didn't raise HP (the Complete Healing button shows no price, so a poor character could not tell), it returns to the forest and stops instead of counting a heal and ending up stuck at the healer.
+
 - **`lotgd_farm` banks:** new `bank_over` (default 300; 0 = off) and `bank_keep` (default 150). Between fights it deposits gold above `bank_keep` once gold on hand passes `bank_over`, and banks the rest when the run ends, since dying loses all gold on hand. Only visits village, bank and forest. The summary now reports `banked`. Covered by offline tests of the bank trip.
 
 ### Added
