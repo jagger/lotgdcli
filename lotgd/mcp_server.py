@@ -645,13 +645,14 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
                 if re.search(r"you have slain", after.body.plain, re.I):
                     won += 1
             elif kind == "forest":
-                if bank_over > 0 and (st.get("gold") or 0) > bank_over:
+                if bank_over > 0 and (st.get("gold") or 0) > max(bank_over, bank_keep):
                     n, err = _farm_bank(c, bank_keep)
                     banked += n
                     if err:
                         stop = f"bank trip failed: {err}"
                         break
-                    continue
+                    if n:
+                        continue
                 if hp is not None and mx and hp * 100 < heal_below_pct * mx:
                     go = _nav(page, r"^healer\.php(\?c=|$)")
                     if not go:
