@@ -134,6 +134,7 @@ Start with `:` or `#` to type a longer command, then press Enter:
 |---------------|------------------------------------------------------------|
 | `#3`          | Follow entry number 3: a menu entry without a hotkey, or a link in the page text |
 | `:f` / `:f2`  | Fill in and submit form 1 / form 2 (or just start typing for form 1) |
+| `:farm [n] [look\|thrill\|mix] [fairy=..] [skill=pct]` | Auto-fight n kills from the forest menu, or n torments from the graveyard menu; Ctrl-C stops |
 | `:mail` / `:m` | Open Ye Olde Mail; `:back` (or `:mail` again) returns to the game |
 | PgDn / PgUp   | Scroll long page text (also Space, ↓, ↑)                   |
 | `:r`          | Reload the current page                                    |
@@ -199,6 +200,7 @@ Then ask Claude something like "play my LoTGD turns for today".
 | `lotgd_look`    | Show the current page (no request)                           |
 | `lotgd_choose`  | Follow a hotkey (`F`), `#n` entry or in-text link, or a label |
 | `lotgd_submit`  | Fill in and submit a form (field name → value)               |
+| `lotgd_farm_graveyard` | torment loop for a dead character, one short summary |
 | `lotgd_mail`    | `"open"` the mailbox, `"close"` to return to the game         |
 | `lotgd_reload`  | Reload the current page (not right after a form submit)      |
 | `lotgd_status`  | Status as JSON from the current page, no request             |

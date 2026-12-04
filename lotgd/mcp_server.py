@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 from mcp.server.mcpserver import MCPServer
 
 from .client import DEFAULT_URL, Client
+from .farm import (Farm, _num, bank_trip, farm_action, grave_action, nav_by as _nav,  # noqa: F401
+                   stat_dict, status_of)
 from .credentials import CRED_FILE, load_credentials, saved_characters
 from .paths import CACHE_DIR
 
@@ -349,38 +351,6 @@ def lotgd_reload() -> str:
         return render(_request(c.get, c.page.url))
 
 
-def _num(text):
-    m = re.search(r"-?\d[\d,]*", text or "")
-    return int(m[0].replace(",", "")) if m else None
-
-
-def stat_dict(page):
-    """The page's stats as {label: value}; the first of a repeated label wins."""
-    out = {}
-    for label, value in page.stats:
-        out.setdefault(label, value)
-    return out
-
-
-def status_of(page):
-    """Character status from a page's stats sidebar, as plain data (no request)."""
-    st = stat_dict(page)
-    hp = re.match(r"\s*(\d[\d,]*)\s*/\s*(\d[\d,]*)", st.get("Hitpoints", ""))
-    xp = next((b for k, b in page.bars.items() if re.match(r"exp", k, re.I)), None)
-    out = {"page": page.title, "name": st.get("Name"), "level": _num(st.get("Level")),
-           "hp": int(hp[1].replace(",", "")) if hp else None,
-           "max_hp": int(hp[2].replace(",", "")) if hp else None,
-           "xp": _num(st.get("Experience")), "xp_pct_to_next": xp[0] if xp else None,
-           "ready_for_master": bool(xp and xp[1] == "blue"),
-           "turns": _num(st.get("Turns")), "pvp_fights": _num(st.get("PvP")),
-           "gold": _num(st.get("Gold")), "bank": _num(st.get("Bankgold")), "gems": _num(st.get("Gems")),
-           "favor": _num(st.get("Favor")), "spirits": st.get("Spirits"),
-           "weapon": st.get("Weapon"), "armor": st.get("Armor"), "buffs": st.get("Buffs")}
-    if page.mail:
-        out["mail_new"] = page.mail[0]
-    return {k: v for k, v in out.items() if v is not None}
-
-
 @mcp.tool()
 def lotgd_status() -> str:
     """Compact character status as JSON (level, XP, HP, gold, bank, gems, turns, PvP,
@@ -394,11 +364,6 @@ def lotgd_status() -> str:
         data["requests_today"] = _count()
         data["request_cap"] = MAX_REQUESTS
         return json.dumps(data, indent=1, ensure_ascii=False)
-
-
-def _nav(page, pattern, label=False):
-    """First menu entry whose href (or label) matches the regex, or None."""
-    return next((n for n in page.navs if re.search(pattern, n.label if label else n.href, re.I)), None)
 
 
 @mcp.tool()
@@ -520,71 +485,25 @@ def lotgd_heal(target_pct: int = 100) -> str:
                       check_badnav=False)
 
 
-def _label(nav):
-    return re.sub(r"^\(.\)\s*", "", nav.label).strip()
-
-
 def _farm_bank(c, keep):
-    """Deposit gold above `keep` from a forest page and come back to the forest menu.
-
-    Returns (amount deposited, error or None). Only visits village, bank and forest."""
-    page = c.page
-    gold = status_of(page).get("gold") or 0
-    n = gold - max(keep, 0)
-    if n <= 0:
-        return 0, None
-    back = _nav(page, r"^village\.php")
-    if not back:
-        return 0, "no village link to bank from"
-    page = _request(c.get, back.href)
-    go = _nav(page, r"^bank\.php(\?c=|$)")
-    if not go:
-        return 0, "no bank link in the village"
-    page = _request(c.get, go.href)
-    step = _nav(page, r"bank\.php\?op=deposit")
-    if not step:
-        return 0, "bank has no deposit option"
-    page = _request(c.get, step.href)
-    form = next((f for f in page.forms if "bank.php" in (f.action or "")), None)
-    field = next((x for x in (form.fields if form else []) if x.kind == "text"), None)
-    if not field:
-        return 0, "bank deposit form not found"
-    page = _request(c.submit, form, {field.name: str(n)}, form.buttons[0])
-    back = _nav(page, r"^village\.php")
-    if not back:
-        return n, "deposited but no way back to the village"
-    page = _request(c.get, back.href)
-    forest = _nav(page, r"^forest\.php")
-    if not forest:
-        return n, "deposited but no forest link in the village"
-    _request(c.get, forest.href)
-    return n, None
+    """Deposit gold above `keep` from a forest page (see farm.bank_trip)."""
+    return bank_trip(c, keep, _request)
 
 
-def farm_action(page, fairy="decline"):
-    """What the forest-farm loop should do on this page, as (kind, nav).
+def _daily_check():
+    return "daily request cap nearly reached" if _count() >= MAX_REQUESTS - 5 else None
 
-    kinds: "fairy" (decline/accept the gem fairy), "fight" (press Fight),
-    "forest" (nav is a (look, thrill) pair of navs), "unknown" (stop and tell the user).
-    Only these forest actions are ever chosen: no PvP, chat, mail or shopping.
-    """
-    labels = {_label(n).lower(): n for n in page.navs}
-    gem = labels.get("give her a gem" if fairy == "accept" else "don't give her a gem")
-    if gem:
-        return "fairy", gem
-    if "fight" in labels and "run" in labels:
-        return "fight", labels["fight"]
-    look = next((n for k, n in labels.items() if k.startswith("look for something to kill")), None)
-    thrill = next((n for k, n in labels.items() if "thrillseeking" in k), None)
-    if look and thrill:
-        return "forest", (look, thrill)
-    return "unknown", None
+
+def _run_farm(c, method, max_requests, **kw):
+    f = Farm(c, req=lambda fn, *a: _request(fn, *a), check=_daily_check, max_requests=max_requests)
+    getattr(f, method)(**kw)
+    return f.summary(f" (today {_count()}/{MAX_REQUESTS})")
 
 
 @mcp.tool()
 def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
                heal_below_pct: int = 60, max_requests: int = 120, keep_gems: int = 1,
-               bank_over: int = 300, bank_keep: int = 150) -> str:
+               bank_over: int = 300, bank_keep: int = 150, skill_below_pct: int = 0) -> str:
     """Run the forest-fight loop for you and return only a short summary.
 
     Start from the forest menu (or the healer's hut). Repeats: Look for Something to
@@ -595,7 +514,9 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
     than keep_gems gems (fairy="auto", default keep 1). Between fights, when gold on
     hand passes bank_over (default 300; 0 turns banking off) it deposits everything above
     bank_keep (default 150, so the healer stays affordable) and returns to the forest,
-    since dying loses all gold on hand; any gold left over is banked when the run ends. It stops when `kills` fights are
+    since dying loses all gold on hand; any gold left over is banked when the run ends.
+    skill_below_pct (default 0 = off): in a fight below this HP%, use the cheapest special
+    ability on offer instead of a plain Fight. It stops when `kills` fights are
     won, max_requests requests are used (about 1.5 s each), the daily cap is near, HP
     drops below 25% mid-fight, you die, or any page it doesn't recognise. It never
     runs from a fight, buys gear, chats, mails or attacks players, and only visits the
@@ -605,104 +526,30 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
         c = _get_client()
         if not c.page or not c.logged_in:
             return "Not logged in; call lotgd_login first."
-        start = status_of(c.page)
-        used0, won, fairies, heals, thrills, step = _count(), 0, 0, 0, 0, 0
-        accepted = 0
-        banked = 0
-        stop = "finished"
-        kills = max(1, min(int(kills), 500))
-        mode = mode if mode in ("look", "thrill", "mix") else "look"
-        heal_below_pct = min(max(int(heal_below_pct), 10), 95)
-        while won < kills:
-            page = c.page
-            st = status_of(page)
-            if _count() - used0 >= max_requests:
-                stop = "request budget for this call used up"
-                break
-            if _count() >= MAX_REQUESTS - 5:
-                stop = "daily request cap nearly reached"
-                break
-            if not c.logged_in or c.is_logged_out(page):
-                stop = "logged out"
-                break
-            if re.search(r"you have been slain|you are dead", page.body.plain, re.I):
-                stop = "died"
-                break
-            hp, mx = st.get("hp"), st.get("max_hp")
-            use = fairy
-            if fairy == "auto":
-                use = "accept" if (st.get("gems") or 0) > keep_gems else "decline"
-            kind, nav = farm_action(page, use)
-            if kind == "fairy":
-                fairies += 1
-                accepted += use == "accept"
-                _request(c.get, nav.href)
-            elif kind == "fight":
-                if hp is not None and mx and hp * 100 < 25 * mx:
-                    stop = f"HP low mid-fight ({hp}/{mx}); take over"
-                    break
-                after = _request(c.get, nav.href)
-                if re.search(r"you have slain", after.body.plain, re.I):
-                    won += 1
-            elif kind == "forest":
-                if bank_over > 0 and (st.get("gold") or 0) > max(bank_over, bank_keep):
-                    n, err = _farm_bank(c, bank_keep)
-                    banked += n
-                    if err:
-                        stop = f"bank trip failed: {err}"
-                        break
-                    if n:
-                        continue
-                if hp is not None and mx and hp * 100 < heal_below_pct * mx:
-                    go = _nav(page, r"^healer\.php(\?c=|$)")
-                    if not go:
-                        stop = "hurt but no healer link on this page"
-                        break
-                    hpage = _request(c.get, go.href)
-                    buy = _nav(hpage, r"healer\.php\?op=buy&pct=100\b")
-                    if not buy:
-                        stop = "no full-heal option"
-                        break
-                    cost = _num(re.sub(r"^.*?-", "", buy.label)) if "gold" in buy.label else None
-                    if cost and st.get("gold") is not None and cost > st["gold"]:
-                        stop = f"full heal costs {cost}, have {st['gold']}"
-                        break
-                    after = _request(c.get, buy.href)
-                    hp_after = status_of(after).get("hp")
-                    if hp_after is None or (hp is not None and hp_after <= hp):
-                        # The full-heal button shows no price, so a poor character only finds
-                        # out here. Go back to the forest and stop instead of looping.
-                        out = _nav(after, r"^forest\.php")
-                        if out:
-                            _request(c.get, out.href)
-                        stop = (f"heal failed at HP {hp}/{mx} with {st.get('gold')} gold "
-                                f"(full heal costs more; raise bank_keep or lower bank_over)")
-                        break
-                    heals += 1
-                    continue
-                step += 1
-                use_thrill = mode == "thrill" or (mode == "mix" and step % 3 == 0)
-                thrills += use_thrill
-                _request(c.get, (nav[1] if use_thrill else nav[0]).href)
-            else:
-                stop = f"unrecognised page {page.title!r}; take over"
-                break
-        if bank_over > 0 and stop in ("finished", "request budget for this call used up") \
-                and farm_action(c.page)[0] == "forest" and (status_of(c.page).get("gold") or 0) > bank_keep:
-            n, err = _farm_bank(c, 0)
-            banked += n
-            if err:
-                stop += f"; final bank failed: {err}"
-        end = status_of(c.page)
+        return _run_farm(c, "forest", max_requests, kills=kills, mode=mode, fairy=fairy,
+                         heal_below_pct=heal_below_pct, keep_gems=keep_gems, bank_over=bank_over,
+                         bank_keep=bank_keep, skill_below_pct=skill_below_pct)
 
-        def d(k):
-            return (end.get(k) or 0) - (start.get(k) or 0)
 
-        return (f"farm: {stop}. kills {won}, fairies {fairies} ({fairy}, {accepted} accepted), heals {heals}, thrills {thrills}, "
-                f"requests {_count() - used0} (today {_count()}/{MAX_REQUESTS}).\n"
-                f"gold {start.get('gold')}->{end.get('gold')} ({d('gold'):+}), banked {banked}, gems {d('gems'):+}, "
-                f"xp {d('xp'):+} (now {end.get('xp')}), hp {end.get('hp')}/{end.get('max_hp')}, "
-                f"turns {end.get('turns')}, page {end.get('page')!r}.")
+@mcp.tool()
+def lotgd_farm_graveyard(torments: int = 10, restore_below_pct: int = 35, restore: bool = True,
+                         max_requests: int = 120) -> str:
+    """Run the graveyard torment loop for a dead character and return a short summary.
+
+    Start from the Graveyard menu. Repeats: Look for Something to Torment, then Fight
+    until the fight ends, for `torments` won fights. Before opening a torment with soul
+    under restore_below_pct (default 35) of the highest soul seen it restores your soul
+    (costs favor; restore=False stops instead), because a torment started at low soul is
+    lost. It stops when no torments are left, max_requests requests are used, the daily
+    cap is near, or on any page it doesn't recognise. It never flees (that costs favor),
+    resurrects, questions Ramius or leaves the graveyard. Same rate limit and daily cap
+    as every other tool."""
+    with _lock:
+        c = _get_client()
+        if not c.page or not c.logged_in:
+            return "Not logged in; call lotgd_login first."
+        return _run_farm(c, "graveyard", max_requests, torments=torments,
+                         restore_below_pct=restore_below_pct, restore=restore)
 
 
 def main():
