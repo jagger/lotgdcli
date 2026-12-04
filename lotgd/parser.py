@@ -135,7 +135,12 @@ class _Renderer:
             return
         if name == "a" and self.navs is not None and _is_game_link(el):
             label = _clean(el.get_text())
-            if label:
+            hot = re.match(r"^\[([A-Za-z0-9])\]\s*(.*)$", label)
+            if hot:
+                # a link that carries its own [1]/[H] hotkey: a menu entry, not a numbered in-text link
+                name = hot[2] or _row_label(el) or f"option {hot[1]}"
+                self.navs.append(Nav("", hot[1], name, el["href"].strip()))
+            elif label:
                 self.navs.append(Nav("", "", label, el["href"].strip(), inline=True))
                 self.text.append(f"[#{len(self.navs)}] ", style="bright_cyan")
         if name == "div" and self.bar(el, st):
@@ -195,6 +200,24 @@ def render_text(el, navs=None):
             out.append("\n")
     out.rstrip()
     return out
+
+
+def _row_label(el):
+    """Name for a bare "[1]" link in a row (table row or div grid): the row's other
+    cells, first and last (item name and price)."""
+    row = el.parent
+    if row is not None and row.name in ("td", "th"):
+        row = row.find_parent("tr")
+    if row is None:
+        return ""
+    cells = [c for c in row.find_all(True, recursive=False) if c is not el and el not in c.descendants]
+    if len(cells) > 8:
+        return ""
+    texts = [t for t in (_clean(c.get_text()) for c in cells) if t]
+    if not texts:
+        return ""
+    name = texts[0] if len(texts) == 1 else f"{texts[0]} – {texts[-1]}"
+    return name if len(name) <= 60 else name[:57] + "..."
 
 
 def parse_navs(soup):

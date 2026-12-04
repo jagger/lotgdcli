@@ -114,11 +114,53 @@ class HealReserve(unittest.TestCase):
         self.assertLess(heal_reserve(10, 100), heal_reserve(15, 150))
 
 
+class SavedOptions(unittest.TestCase):
+    def test_last_options_become_the_defaults(self):
+        import tempfile
+        from pathlib import Path
+        import lotgd.repl as R
+        old = R.FARM_FILE
+        with tempfile.TemporaryDirectory() as d:
+            R.FARM_FILE = Path(d) / "farm-options.json"
+            try:
+                self.assertEqual(R.Repl.load_farm_options("forest")["mode"], "look")
+                R.Repl.save_farm_options("forest", {"n": 7, "mode": "thrill", "bank_keep": 400, "junk": 1})
+                got = R.Repl.load_farm_options("forest")
+                self.assertEqual((got["n"], got["mode"], got["bank_keep"], got["fairy"]), (7, "thrill", 400, "auto"))
+                self.assertNotIn("junk", got)
+                self.assertEqual(R.Repl.load_farm_options("graveyard")["n"], 10)  # kinds are separate
+                R.FARM_FILE.write_text("not json")
+                self.assertEqual(R.Repl.load_farm_options("forest")["mode"], "look")
+            finally:
+                R.FARM_FILE = old
+
+
 class ReplOptions(unittest.TestCase):
     def test_prompts_use_defaults_and_validate(self):
         from lotgd.repl import Repl
         answers = iter(["", "x", "thrill", "accept", "", "400", "", ""])
         r = Repl.__new__(Repl)
         r.con = type("C", (), {"print": lambda *a, **k: None, "input": lambda s, p: next(answers)})()
-        o = r.farm_options("forest")
+        from lotgd.repl import FARM_DEFAULTS
+        o = r.farm_options("forest", dict(FARM_DEFAULTS["forest"]))
         self.assertEqual((o["n"], o["mode"], o["fairy"], o["bank_keep"]), (20, "thrill", "accept", 400))
+
+
+class HotkeyLinks(unittest.TestCase):
+    HTML = """<html><body><table><tr><td class="nav"><a class="nav" href="village.php?c=1-2"><span class="navhi">V</span> Return</a></td>
+    <td><p>Shop</p>
+    <div class="row"><a href="runmodule.php?module=shop&op=confirm&slot=1">[1]</a><span>Box of Dog</span><span>leaky</span><span>750 gold</span></div>
+    <div class="row"><a href="runmodule.php?module=shop&op=confirm&slot=2">[2]</a><span>Pint of Ether</span><span>foul</span><span>900 gold</span></div>
+    <p><a href="runmodule.php?module=shop&op=hat">[H] Upgrade Your Hat</a> and <a href="bio.php?char=4">Some Player</a></p>
+    </td></tr></table></body></html>"""
+
+    def test_bracket_links_are_menu_hotkeys_other_links_stay_numbered(self):
+        from lotgd.parser import parse
+        p = parse(self.HTML, "https://x.test/runmodule.php")
+        by_key = {n.key: n for n in p.navs if n.key}
+        self.assertEqual(by_key["1"].label, "Box of Dog – 750 gold")
+        self.assertEqual(by_key["H"].label, "Upgrade Your Hat")
+        self.assertFalse(by_key["1"].inline)
+        player = next(n for n in p.navs if "bio.php" in n.href)
+        self.assertTrue(player.inline and player.key == "")
+        self.assertNotIn("[#", p.body.plain.split("Upgrade")[0].split("Shop")[-1])  # no [#n] tag on hotkey links
