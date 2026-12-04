@@ -503,7 +503,7 @@ def _run_farm(c, method, max_requests, **kw):
 @mcp.tool()
 def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
                heal_below_pct: int = 60, max_requests: int = 120, keep_gems: int = 1,
-               bank_over: int = 300, bank_keep: int = 150, skill_below_pct: int = 0) -> str:
+               bank_over: int | None = None, bank_keep: int | None = None, skill_below_pct: int = 0) -> str:
     """Run the forest-fight loop for you and return only a short summary.
 
     Start from the forest menu (or the healer's hut). Repeats: Look for Something to
@@ -512,8 +512,10 @@ def lotgd_farm(kills: int = 20, mode: str = "look", fairy: str = "decline",
     below heal_below_pct (stops if it can't afford the potion). The gem fairy is
     declined (fairy="decline"), accepted ("accept"), or accepted only while you hold more
     than keep_gems gems (fairy="auto", default keep 1). Between fights, when gold on
-    hand passes bank_over (default 300; 0 turns banking off) it deposits everything above
-    bank_keep (default 150, so the healer stays affordable) and returns to the forest,
+    hand passes bank_over (0 turns banking off) it deposits everything above bank_keep
+    and returns to the forest. Both default to auto: bank_keep is what a full heal costs
+    from 75% of your HP gone (healing costs log(level) x (missing HP + 10)), and bank_over
+    is twice that (min 100),
     since dying loses all gold on hand; any gold left over is banked when the run ends.
     skill_below_pct (default 0 = off): in a fight below this HP%, use the cheapest special
     ability on offer instead of a plain Fight. It stops when `kills` fights are

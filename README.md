@@ -134,7 +134,7 @@ Start with `:` or `#` to type a longer command, then press Enter:
 |---------------|------------------------------------------------------------|
 | `#3`          | Follow entry number 3: a menu entry without a hotkey, or a link in the page text |
 | `:f` / `:f2`  | Fill in and submit form 1 / form 2 (or just start typing for form 1) |
-| `:farm [n] [look\|thrill\|mix] [fairy=..] [skill=pct]` | Auto-fight n kills from the forest menu, or n torments from the graveyard menu; Ctrl-C stops |
+| `:farm` | Pick options (mode, gem fairy, heal %, gold kept for heals...), then auto-fight in the forest or torment in the graveyard; `:farm 30 thrill keep=400` skips the questions; Ctrl-C stops |
 | `:mail` / `:m` | Open Ye Olde Mail; `:back` (or `:mail` again) returns to the game |
 | PgDn / PgUp   | Scroll long page text (also Space, ↓, ↑)                   |
 | `:r`          | Reload the current page                                    |

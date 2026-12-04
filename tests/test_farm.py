@@ -97,3 +97,28 @@ class Graveyard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HealReserve(unittest.TestCase):
+    def test_cost_formula_matches_observed_level_13_range(self):
+        from lotgd.farm import heal_cost, heal_reserve
+        # notes: a full heal at level 13 (135 max HP) cost ~215-290 gold
+        self.assertTrue(215 <= heal_cost(13, 75) <= 290)
+        self.assertEqual(heal_cost(1, 100), 0)  # log(1) = 0: free at level 1
+        self.assertEqual(heal_reserve(13, 135), heal_cost(13, 102))
+        self.assertIsNone(heal_reserve(None, 135))
+
+    def test_reserve_grows_with_level(self):
+        from lotgd.farm import heal_reserve
+        self.assertLess(heal_reserve(5, 60), heal_reserve(10, 100))
+        self.assertLess(heal_reserve(10, 100), heal_reserve(15, 150))
+
+
+class ReplOptions(unittest.TestCase):
+    def test_prompts_use_defaults_and_validate(self):
+        from lotgd.repl import Repl
+        answers = iter(["", "x", "thrill", "accept", "", "400", "", ""])
+        r = Repl.__new__(Repl)
+        r.con = type("C", (), {"print": lambda *a, **k: None, "input": lambda s, p: next(answers)})()
+        o = r.farm_options("forest")
+        self.assertEqual((o["n"], o["mode"], o["fairy"], o["bank_keep"]), (20, "thrill", "accept", 400))

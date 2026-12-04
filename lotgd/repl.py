@@ -28,8 +28,8 @@ HELP = """\
   <key>      follow the nav with that hotkey (no Enter needed)
   #<n>       follow nav or in-text link number n (e.g. shop items)
   :f[<n>]    fill and submit form n (default 1)
-  :farm [n] [look|thrill|mix] [fairy=auto|accept|decline] [skill=50]
-             auto-fight n kills in the forest, or n torments in the graveyard (Ctrl-C stops)
+  :farm      pick options, then auto-fight in the forest or torment in the graveyard (Ctrl-C stops)
+  :farm 30 thrill fairy=accept keep=400 over=600 heal=50 skill=40   (skip the questions)
   :mail      open your mail (Ye Olde Mail); :back returns to the game
   PgDn PgUp  scroll long page text (space, arrow keys too)
   :r         reload the current page
@@ -191,32 +191,83 @@ class Repl:
     @staticmethod
     def farm_hint(page):
         if farm_action(page)[0] == "forest":
-            return "  :farm [n] auto-fights in the forest"
+            return "  :farm  auto-fights in the forest (asks for options)"
         if grave_action(page)[0] == "grave":
-            return "  :farm [n] auto-torments in the graveyard"
+            return "  :farm  auto-torments in the graveyard (asks for options)"
         return ""
 
+    def ask(self, label, default, choices=None, cast=str):
+        """Prompt for one option; Enter keeps the default. Re-asks until valid."""
+        shown = f" ({'/'.join(choices)})" if choices else ""
+        while True:
+            raw = self.con.input(f"  {label}{shown} [{default}]: ").strip().lower()
+            if not raw:
+                return default
+            if choices and raw not in choices:
+                continue
+            try:
+                return cast(raw)
+            except ValueError:
+                pass
+
+    def farm_options(self, kind):
+        """Ask for the farm options, like the Android app's dialog. Returns a dict, or None to cancel."""
+        con = self.con
+        con.print("[bold]Farm options[/] (Enter keeps the default, Ctrl-C cancels)")
+        if kind == "graveyard":
+            n = self.ask("Torments to win", 10, cast=int)
+            pct = self.ask("Restore soul below % of max (0 = never restore, costs favor)", 35, cast=int)
+            return {"n": n, "restore_below_pct": pct}
+        n = self.ask("Kills to win", 20, cast=int)
+        mode = self.ask("Search: look, thrill (Thrillseeking), or mix", "look", ("look", "thrill", "mix"))
+        fairy = self.ask("Gem fairy: accept gems, decline, or auto (accept while gems > keep)", "auto",
+                         ("accept", "decline", "auto"))
+        kg = self.ask("  keep this many gems when auto", 1, cast=int) if fairy == "auto" else 1
+        heal = self.ask("Heal when HP is below %", 60, cast=int)
+        con.print("  [dim]Healing costs log(level) x (missing HP + 10); 'auto' keeps enough gold for one full heal.[/]")
+        keep = self.ask("Gold to keep on hand for heals (a number, or auto)", "auto",
+                        cast=lambda t: t if t == "auto" else int(t))
+        over = self.ask("Bank gold once you hold more than (a number, auto, or 0 = never bank)", "auto",
+                        cast=lambda t: t if t == "auto" else int(t))
+        skill = self.ask("Use your cheapest special ability in fights below HP % (0 = never)", 0, cast=int)
+        return {"n": n, "mode": mode, "fairy": fairy, "keep_gems": kg, "heal_below_pct": heal,
+                "bank_keep": None if keep == "auto" else keep, "bank_over": None if over == "auto" else over,
+                "skill_below_pct": skill}
+
     def farm(self, args):
-        """:farm [n] [look|thrill|mix] [fairy=...] [skill=pct]: run the farm loop for this page."""
+        """:farm: ask for the options, then run the loop. :farm <options> runs at once, e.g.
+        :farm 30 thrill fairy=accept keep=400 over=600 heal=50 skill=40 (graveyard: :farm 8 restore=0)."""
         page = self.c.page
         kind = "forest" if farm_action(page)[0] in ("forest", "fight", "fairy") else (
             "graveyard" if grave_action(page)[0] in ("grave", "fight") else None)
         if not kind:
             self.note("[yellow]:farm works from the forest menu or the graveyard menu.[/]")
             return None
-        n, kw = 20 if kind == "forest" else 10, {}
-        for a in args:
-            if a.isdigit():
-                n = int(a)
-            elif a in ("look", "thrill", "mix"):
-                kw["mode"] = a
-            elif a.startswith("fairy=") and a[6:] in ("auto", "accept", "decline"):
-                kw["fairy"] = a[6:]
-            elif a.startswith("skill=") and a[6:].isdigit():
-                kw["skill_below_pct"] = int(a[6:])
-            else:
-                self.note(f"[yellow]:farm: don't understand {escape(a)!r}.[/]")
+        opts = {}
+        if args:
+            opts = {"n": 20 if kind == "forest" else 10}
+            keys = {"keep": "bank_keep", "over": "bank_over", "heal": "heal_below_pct", "skill": "skill_below_pct",
+                    "gems": "keep_gems", "restore": "restore_below_pct"}
+            for a in args:
+                k, _, v = a.partition("=")
+                if a.isdigit():
+                    opts["n"] = int(a)
+                elif a in ("look", "thrill", "mix"):
+                    opts["mode"] = a
+                elif k == "fairy" and v in ("auto", "accept", "decline"):
+                    opts["fairy"] = v
+                elif k in keys and (v.isdigit() or (v == "auto" and k in ("keep", "over"))):
+                    opts[keys[k]] = None if v == "auto" else int(v)
+                else:
+                    self.note(f"[yellow]:farm: don't understand {escape(a)!r}.[/]")
+                    return None
+        else:
+            try:
+                opts = self.farm_options(kind)
+            except (EOFError, KeyboardInterrupt):
+                self.note("[yellow]Farm cancelled.[/]")
                 return None
+        n = opts.pop("n")
         last = [0.0]
 
         def req(fn, *a):
@@ -235,9 +286,9 @@ class Repl:
         self.con.print(f"[bold]Farming the {kind} ({n}). Ctrl-C stops.[/]")
         try:
             if kind == "forest":
-                f.forest(kills=n, **kw)
+                f.forest(kills=n, **opts)
             else:
-                f.graveyard(torments=n)
+                f.graveyard(torments=n, **opts)
         except KeyboardInterrupt:
             f.stop = "stopped by you"
         except requests.RequestException as e:
