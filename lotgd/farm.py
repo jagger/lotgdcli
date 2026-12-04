@@ -175,11 +175,15 @@ class Farm:
         self.heals = self.thrills = self.banked = self.skills = self.restores = 0
         self.stop = "finished"
         self.kind = "forest"
+        self.doing = ""  # label of the menu entry being followed, for live display
         self.reserve = None  # gold the forest loop kept back for heals
 
     # ---- plumbing ---------------------------------------------------------
     def rq(self, fn, *args):
         self.requests += 1
+        if fn == getattr(self.c, "get", None) and args:
+            nav = next((n for n in (self.c.page.navs if self.c.page else []) if n.href == args[0]), None)
+            self.doing = re.sub(r"^\(.\)\s*", "", nav.label).strip() if nav else ""
         page = self._req(fn, *args)
         if self.progress:
             self.progress(self)
@@ -385,4 +389,5 @@ class Farm:
     def line(self):
         """A one-line live progress string."""
         what = "torments" if self.kind == "graveyard" else "kills"
-        return f"{what} {self.won} · requests {self.requests}"
+        extra = f" · {self.doing}" if self.doing else ""
+        return f"{what} {self.won} · requests {self.requests}{extra}"

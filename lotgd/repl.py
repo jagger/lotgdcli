@@ -280,10 +280,11 @@ class Repl:
                 last[0] = time.monotonic()
 
         def progress(f):
-            self.con.print(f"[dim]{escape(f.line())}[/]", end="\r")
+            # redraw the normal game screen after every request, with the farm status in the command bar
+            self.note(f"[bold green]FARMING[/] {escape(f.line())} · Ctrl-C stops")
+            self.show(self.c.page)
 
         f = Farm(self.c, req=req, max_requests=max(60, n * 25), progress=progress)
-        self.con.print(f"[bold]Farming the {kind} ({n}). Ctrl-C stops.[/]")
         try:
             if kind == "forest":
                 f.forest(kills=n, **opts)
@@ -293,7 +294,6 @@ class Repl:
             f.stop = "stopped by you"
         except requests.RequestException as e:
             f.stop = f"network error: {e}"
-        self.con.print()
         self.note(escape(f.summary()))
         return self.c.page
 
