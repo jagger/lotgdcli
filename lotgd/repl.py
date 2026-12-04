@@ -547,6 +547,8 @@ class Repl:
             if not cmd:
                 continue
             new = None
+            if cmd.startswith(":"):
+                cmd = cmd.lower()  # :RAW, :Quit... (a command's own arguments are digits/words, all lowercase)
             try:
                 if cmd in (":q", ":quit"):
                     return

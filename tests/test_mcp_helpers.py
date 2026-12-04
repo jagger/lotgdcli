@@ -147,3 +147,16 @@ class FarmBank(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TableRenderTest(unittest.TestCase):
+    def test_data_table_columns_align(self):
+        from lotgd.parser import render_text
+        from bs4 import BeautifulSoup
+        html = ("<table><tr><td><b>Rank</b></td><td><b>Name</b></td><td><b>Kills</b></td></tr>"
+                "<tr><td>1</td><td>Alexander</td><td>9</td></tr>"
+                "<tr><td>12</td><td>Bo</td><td>10</td></tr></table>")
+        lines = render_text(BeautifulSoup(html, "html.parser")).plain.split("\n")
+        self.assertEqual(len({l.index("Kills") + 4 if "Kills" in l else len(l) for l in lines[:1]}), 1)
+        self.assertEqual(lines[1], "   1  Alexander      9")
+        self.assertEqual(lines[2], "  12  Bo            10")

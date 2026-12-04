@@ -116,6 +116,75 @@ class _Renderer:
         self.text.append("░" * (10 - filled) + " ", style="dim")
         return True
 
+    def grid(self, table, style):
+        """Data tables (rankings, shop lists): align the cells in columns. Layout
+        tables (anything holding another table) are left to the flowing renderer."""
+        if table.find("table"):
+            return False
+        rows = []
+        for tr in table.find_all("tr"):
+            cells = tr.find_all(["td", "th"], recursive=False)
+            if cells:
+                rows.append(cells)
+        if not rows or max(len(r) for r in rows) < 2:
+            return False
+        grid = []
+        for cells in rows:
+            line = []
+            for td in cells:
+                sub = _Renderer(self.navs)
+                sub.form_no = self.form_no
+                sub.render(td, style_for(td.get("class")) or style)
+                self.form_no = sub.form_no
+                flat = Text()
+                for part in sub.text.split("\n", allow_blank=True):
+                    if part.plain.strip():
+                        if flat.plain:
+                            flat.append(" ")
+                        flat.append_text(part)
+                flat.rstrip()
+                try:
+                    span = int(td.get("colspan", 1))
+                except ValueError:
+                    span = 1
+                line.append((flat, span))
+            grid.append(line)
+        widths = {}
+        for line in grid:
+            col = 0
+            for flat, span in line:
+                if span == 1:
+                    widths[col] = max(widths.get(col, 0), flat.cell_len)
+                col += span
+        num = re.compile(r"[\d,.\-+%/]+")
+        numeric = {}
+        for line in grid[1:]:
+            col = 0
+            for flat, span in line:
+                if span == 1:
+                    ok = bool(num.fullmatch(flat.plain.strip())) or not flat.plain.strip()
+                    numeric[col] = numeric.get(col, True) and ok
+                col += span
+        self.newline()
+        for ri, line in enumerate(grid):
+            out = Text()
+            col = 0
+            for i, (flat, span) in enumerate(line):
+                last = i == len(line) - 1
+                pad = widths.get(col, 0) - flat.cell_len if span == 1 else 0
+                right = span == 1 and len(grid) > 1 and numeric.get(col) and (
+                    ri == 0 or bool(num.fullmatch(flat.plain.strip())))
+                if right and pad > 0:
+                    out.append(" " * pad)
+                out.append_text(flat)
+                if not last:
+                    out.append(" " * (0 if right else max(pad, 0)) + "  ")
+                col += span
+            out.rstrip()
+            self.text.append_text(out)
+            self.text.append("\n")
+        return True
+
     def tag(self, el, style):
         name = el.name
         st = style_for(el.get("class")) or style
@@ -166,6 +235,9 @@ class _Renderer:
             self.render(el, st)
             if not self.text.plain.endswith(("\n", " ")):
                 self.text.append("  ")
+            return
+
+        if name == "table" and self.grid(el, st):
             return
 
         block = name in BLOCK_TAGS
