@@ -6,6 +6,7 @@ Two loops, both driven only by page content and menu hrefs:
 They never run from a fight on purpose, buy gear, chat, mail or attack players.
 """
 
+import math
 import re
 
 MAX_REQUESTS_DEFAULT = 120
@@ -45,6 +46,19 @@ def status_of(page):
     if page.mail:
         out["mail_new"] = page.mail[0]
     return {k: v for k, v in out.items() if v is not None}
+
+
+def heal_cost(level, missing_hp):
+    """Gold for a full heal: stock LoTGD charges log(level) * (missing HP + 10)."""
+    return max(0, round(math.log(max(level, 1)) * (max(missing_hp, 0) + 10)))
+
+
+def heal_reserve(level, max_hp, missing_frac=0.75):
+    """Gold to keep on hand so one full heal is always affordable, even from
+    `missing_frac` of max HP gone (a fight can end that low; fights stop under 25% HP)."""
+    if not level or not max_hp:
+        return None
+    return heal_cost(level, math.ceil(max_hp * missing_frac))
 
 
 def nav_by(page, pattern, label=False):
@@ -161,6 +175,7 @@ class Farm:
         self.heals = self.thrills = self.banked = self.skills = self.restores = 0
         self.stop = "finished"
         self.kind = "forest"
+        self.reserve = None  # gold the forest loop kept back for heals
 
     # ---- plumbing ---------------------------------------------------------
     def rq(self, fn, *args):
@@ -188,16 +203,27 @@ class Farm:
 
     # ---- forest -----------------------------------------------------------
     def forest(self, kills=20, mode="look", fairy="decline", heal_below_pct=60, keep_gems=1,
-               bank_over=300, bank_keep=150, skill_below_pct=0):
+               bank_over=None, bank_keep=None, skill_below_pct=0):
         self.kind = "forest"
         kills = max(1, min(int(kills), 500))
         mode = mode if mode in ("look", "thrill", "mix") else "look"
         heal_below_pct = min(max(int(heal_below_pct), 10), 95)
         step = 0
         c = self.c
+
+        def limits(st):
+            """(bank_over, bank_keep): None means auto, sized so a full heal stays affordable."""
+            keep = bank_keep
+            if keep is None:
+                keep = heal_reserve(st.get("level"), st.get("max_hp"))
+                keep = 150 if keep is None else keep
+            over = bank_over if bank_over is not None else max(100, 2 * keep)
+            return over, keep
+
         while self.won < kills:
             page = c.page
             st = status_of(page)
+            over, keep = limits(st)
             halt = self._halt(page)
             if halt:
                 self.stop = halt
@@ -226,8 +252,8 @@ class Farm:
                 if re.search(r"you have slain", after.body.plain, re.I):
                     self.won += 1
             elif kind == "forest":
-                if bank_over > 0 and (st.get("gold") or 0) > max(bank_over, bank_keep):
-                    n, err = bank_trip(c, bank_keep, self.rq)
+                if over > 0 and (st.get("gold") or 0) > max(over, keep):
+                    n, err = bank_trip(c, keep, self.rq)
                     self.banked += n
                     if err:
                         self.stop = f"bank trip failed: {err}"
@@ -268,8 +294,10 @@ class Farm:
             else:
                 self.stop = f"unrecognised page {page.title!r}; take over"
                 break
-        if bank_over > 0 and self.stop in ("finished", "request budget for this call used up") \
-                and farm_action(c.page)[0] == "forest" and (status_of(c.page).get("gold") or 0) > bank_keep:
+        over, keep = limits(status_of(c.page))
+        self.reserve = keep
+        if over > 0 and self.stop in ("finished", "request budget for this call used up") \
+                and farm_action(c.page)[0] == "forest" and (status_of(c.page).get("gold") or 0) > keep:
             n, err = bank_trip(c, 0, self.rq)
             self.banked += n
             if err:
@@ -350,7 +378,7 @@ class Farm:
                     f"torments left {end.get('torments')}, page {end.get('page')!r}.")
         return (f"farm: {self.stop}. kills {self.won}, fairies {self.fairies} ({self.accepted} accepted), "
                 f"heals {self.heals}, thrills {self.thrills}, skills {self.skills}, requests {self.requests}{daily}.\n"
-                f"gold {s.get('gold')}->{end.get('gold')} ({d('gold'):+}), banked {self.banked}, gems {d('gems'):+}, "
+                f"gold {s.get('gold')}->{end.get('gold')} ({d('gold'):+}), banked {self.banked}, gems {d('gems'):+}, kept {self.reserve} for heals, "
                 f"xp {d('xp'):+} (now {end.get('xp')}), hp {end.get('hp')}/{end.get('max_hp')}, "
                 f"turns {end.get('turns')}, page {end.get('page')!r}.")
 

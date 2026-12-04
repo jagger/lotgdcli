@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- **Gold kept for heals is now computed:** healing costs `log(level) x (missing HP + 10)`, so the forest farm's `bank_keep` defaults to auto: the price of a full heal from 75% of max HP gone, and `bank_over` to twice that (min 100). Replaces the fixed 300/150, which was too little at higher levels. Set either to a number to override (`bank_over=0` = never bank). The summary reports the amount kept.
+- **`:farm` asks for its options:** with no arguments it prompts for kills, Look/Thrillseek/Mix, gem fairy (accept/decline/auto + gems to keep), heal threshold, gold to keep, bank threshold and special-ability threshold (graveyard: torments and restore threshold). `:farm 30 thrill fairy=accept keep=400 over=600 heal=50 skill=40 gems=2` skips the questions.
 - **`:farm` in the terminal client:** from the forest menu, `:farm [n] [look|thrill|mix] [fairy=auto|accept|decline] [skill=50]` runs the forest loop (same as `lotgd_farm`); from the graveyard menu, `:farm [n]` runs torments. Ctrl-C stops it; a hint shows in the command bar on those menus.
 - **Graveyard farm:** new `lotgd_farm_graveyard(torments, restore_below_pct, restore, max_requests)` MCP tool and the graveyard mode of `:farm`. Looks for something to torment and fights to the end, restores soul (costs favor) before a torment when soul is under `restore_below_pct` (default 35) of max, never flees, and stops when no torments are left. Matched on `graveyard.php?op=` hrefs; offline tests in `tests/test_farm.py`.
 - `lotgd_farm(skill_below_pct=0)`: in a fight below this HP%, use the cheapest special ability instead of Fight (parity with the Android app; off by default).
