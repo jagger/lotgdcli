@@ -160,3 +160,17 @@ class TableRenderTest(unittest.TestCase):
         self.assertEqual(len({l.index("Kills") + 4 if "Kills" in l else len(l) for l in lines[:1]}), 1)
         self.assertEqual(lines[1], "   1  Alexander      9")
         self.assertEqual(lines[2], "  12  Bo            10")
+
+
+class DivGridRenderTest(unittest.TestCase):
+    def test_div_grid_rows_align_and_keep_hotkey_links(self):
+        from lotgd.parser import parse
+        row = lambda k, n, p: (f'<div class="x-grid"><a href="m.php?slot={k}" accesskey="{k}">[{k}]</a>'
+                               f'<span>{n}</span><span>{p}</span></div>')
+        html = ('<html><body><div class="x-grid"><span></span><span>Item</span><span>Price</span></div>'
+                + row(1, "Dog", "750 gold") + row(2, "Eschaton", "523,000 gold") + "</body></html>")
+        p = parse(html)
+        lines = p.body.plain.split("\n")
+        self.assertIn("[1]  Dog       750 gold", lines)
+        self.assertIn("[2]  Eschaton  523,000 gold", lines)
+        self.assertEqual([n.key for n in p.navs if n.key], ["1", "2"])

@@ -74,11 +74,16 @@ def _is_game_link(a):
     return not re.match(r"(#|[a-z][a-z0-9+.-]*:|//)", href, re.I)
 
 
+def _is_grid_div(el):
+    return any(c.endswith("grid") for c in (el.get("class") or []))
+
+
 class _Renderer:
     def __init__(self, navs=None):
         self.text = Text()
         self.form_no = 0
         self.navs = navs  # in-text links get appended here and numbered #n
+        self.consumed = set()  # grid-row divs already drawn as part of an earlier row's run
 
     def newline(self):
         if self.text.plain and not self.text.plain.endswith("\n"):
@@ -128,13 +133,41 @@ class _Renderer:
                 rows.append(cells)
         if not rows or max(len(r) for r in rows) < 2:
             return False
+        self.emit_grid(rows, style)
+        return True
+
+    def div_grid(self, el, style):
+        """Modules lay rows out as <div class="x-grid"><span>..</span>..</div> siblings
+        (the curio shop). Take the whole run of grid rows at once and align it."""
+        if el in self.consumed:
+            return True
+        run = [el]
+        for sib in el.next_siblings:
+            if isinstance(sib, Tag):
+                if sib.name == "div" and _is_grid_div(sib):
+                    run.append(sib)
+                else:
+                    break
+            elif isinstance(sib, NavigableString) and not isinstance(sib, Comment) and sib.strip():
+                break
+        rows = [d.find_all(True, recursive=False) for d in run]
+        if max(len(r) for r in rows) < 2:
+            return False
+        self.consumed.update(run)
+        self.emit_grid(rows, style)
+        return True
+
+    def emit_grid(self, rows, style):
         grid = []
         for cells in rows:
             line = []
             for td in cells:
                 sub = _Renderer(self.navs)
                 sub.form_no = self.form_no
-                sub.render(td, style_for(td.get("class")) or style)
+                if td.name in ("td", "th"):
+                    sub.render(td, style_for(td.get("class")) or style)
+                else:  # a div-grid cell is the span/link itself
+                    sub.tag(td, style)
                 self.form_no = sub.form_no
                 flat = Text()
                 for part in sub.text.split("\n", allow_blank=True):
@@ -183,7 +216,6 @@ class _Renderer:
             out.rstrip()
             self.text.append_text(out)
             self.text.append("\n")
-        return True
 
     def tag(self, el, style):
         name = el.name
@@ -213,6 +245,8 @@ class _Renderer:
                 self.navs.append(Nav("", "", label, el["href"].strip(), inline=True))
                 self.text.append(f"[#{len(self.navs)}] ", style="bright_cyan")
         if name == "div" and self.bar(el, st):
+            return
+        if name == "div" and _is_grid_div(el) and self.div_grid(el, st):
             return
         if name == "form":
             self.form_no += 1
