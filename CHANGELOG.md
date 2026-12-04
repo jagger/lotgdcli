@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- **Bracketed links are menu entries:** a link whose text starts with its own hotkey (`[1] Upgrade Your Hat`, `[H] Return to ...`, a shop's `[3]` item rows) is now a side-menu entry you press by key, not a numbered in-text link (`[#2]`). A bare `[1]` is named from its row (`Box of Dog – 750 gold`). The menu no longer shows `[V]   [V] Return to ...` twice. Other links in the page text stay `#n`.
+- **`:farm` remembers your options:** the last forest and graveyard options (stored in `~/.lotgdcli/cache/farm-options.json`) are the defaults in the prompts, and the base for `:farm 30 thrill`-style shortcuts, which are saved too.
 - **`:farm` shows the game as it runs:** the normal screen (fight text, menu, stats) is redrawn after every request, with a `FARMING` status (count, requests, current action) in the command bar. Ctrl-C still stops it.
 - **Gold kept for heals is now computed:** healing costs `log(level) x (missing HP + 10)`, so the forest farm's `bank_keep` defaults to auto: the price of a full heal from 75% of max HP gone, and `bank_over` to twice that (min 100). Replaces the fixed 300/150, which was too little at higher levels. Set either to a number to override (`bank_over=0` = never bank). The summary reports the amount kept.
 - **`:farm` asks for its options:** with no arguments it prompts for kills, Look/Thrillseek/Mix, gem fairy (accept/decline/auto + gems to keep), heal threshold, gold to keep, bank threshold and special-ability threshold (graveyard: torments and restore threshold). `:farm 30 thrill fairy=accept keep=400 over=600 heal=50 skill=40 gems=2` skips the questions.

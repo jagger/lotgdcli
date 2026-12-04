@@ -1,7 +1,9 @@
 """Interactive loop: show a page, read a key, follow a nav or fill a form."""
 
 import getpass
+import json
 import os
+import re
 import sys
 import termios
 import time
@@ -22,7 +24,7 @@ from rich.text import Text
 
 from .farm import Farm, farm_action, grave_action
 from .sidebar import header, stat_lines, stat_summary
-from .paths import RAW_DIR
+from .paths import CACHE_DIR, RAW_DIR
 
 HELP = """\
   <key>      follow the nav with that hotkey (no Enter needed)
@@ -39,6 +41,12 @@ HELP = """\
   :q         quit
   ?          this help"""
 
+FARM_FILE = CACHE_DIR / "farm-options.json"
+FARM_DEFAULTS = {
+    "forest": {"n": 20, "mode": "look", "fairy": "auto", "keep_gems": 1, "heal_below_pct": 60,
+               "bank_keep": None, "bank_over": None, "skill_below_pct": 0},
+    "graveyard": {"n": 10, "restore_below_pct": 35},
+}
 MIN_INTERVAL = 1.5  # seconds between requests while farming
 PANE_MIN_WIDTH = 100  # narrower terminals keep the stacked layout
 NAV_WIDTH = 28  # menu pane
@@ -185,7 +193,8 @@ class Repl:
                 if section:
                     lines.append((header(section, NAV_WIDTH), True))
             key = f"[{nav.key.upper()}]" if nav.key else f"[#{i}]"
-            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), nav.label), False))
+            label = re.sub(rf"^\[{re.escape(nav.key)}\]\s*", "", nav.label) if nav.key else nav.label
+            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), label), False))
         return lines
 
     @staticmethod
@@ -210,26 +219,53 @@ class Repl:
             except ValueError:
                 pass
 
-    def farm_options(self, kind):
-        """Ask for the farm options, like the Android app's dialog. Returns a dict, or None to cancel."""
+    @staticmethod
+    def load_farm_options(kind):
+        """The last options used for this kind of farm, over the built-in defaults."""
+        opts = dict(FARM_DEFAULTS[kind])
+        try:
+            saved = json.loads(FARM_FILE.read_text(encoding="utf-8")).get(kind, {})
+            opts.update({k: v for k, v in saved.items() if k in opts})
+        except (OSError, ValueError, AttributeError):
+            pass
+        return opts
+
+    @staticmethod
+    def save_farm_options(kind, opts):
+        try:
+            try:
+                data = json.loads(FARM_FILE.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                data = {}
+            data[kind] = {k: v for k, v in opts.items() if k in FARM_DEFAULTS[kind]}
+            FARM_FILE.parent.mkdir(parents=True, exist_ok=True)
+            FARM_FILE.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        except OSError:
+            pass  # remembering options is a convenience; never block a farm on it
+
+    def farm_options(self, kind, d=None):
+        """Ask for the farm options, like the Android app's dialog; the defaults are what you
+        used last time. Returns a dict (Ctrl-C cancels)."""
         con = self.con
-        con.print("[bold]Farm options[/] (Enter keeps the default, Ctrl-C cancels)")
+        d = d or self.load_farm_options(kind)
+        con.print("[bold]Farm options[/] (Enter keeps the value in brackets, which is what you used last; Ctrl-C cancels)")
+        auto = lambda v: "auto" if v is None else v
+        num_or_auto = lambda t: t if t == "auto" else int(t)
         if kind == "graveyard":
-            n = self.ask("Torments to win", 10, cast=int)
-            pct = self.ask("Restore soul below % of max (0 = never restore, costs favor)", 35, cast=int)
+            n = self.ask("Torments to win", d["n"], cast=int)
+            pct = self.ask("Restore soul below % of max (0 = never restore, costs favor)", d["restore_below_pct"], cast=int)
             return {"n": n, "restore_below_pct": pct}
-        n = self.ask("Kills to win", 20, cast=int)
-        mode = self.ask("Search: look, thrill (Thrillseeking), or mix", "look", ("look", "thrill", "mix"))
-        fairy = self.ask("Gem fairy: accept gems, decline, or auto (accept while gems > keep)", "auto",
+        n = self.ask("Kills to win", d["n"], cast=int)
+        mode = self.ask("Search: look, thrill (Thrillseeking), or mix", d["mode"], ("look", "thrill", "mix"))
+        fairy = self.ask("Gem fairy: accept gems, decline, or auto (accept while gems > keep)", d["fairy"],
                          ("accept", "decline", "auto"))
-        kg = self.ask("  keep this many gems when auto", 1, cast=int) if fairy == "auto" else 1
-        heal = self.ask("Heal when HP is below %", 60, cast=int)
+        kg = self.ask("  keep this many gems when auto", d["keep_gems"], cast=int) if fairy == "auto" else d["keep_gems"]
+        heal = self.ask("Heal when HP is below %", d["heal_below_pct"], cast=int)
         con.print("  [dim]Healing costs log(level) x (missing HP + 10); 'auto' keeps enough gold for one full heal.[/]")
-        keep = self.ask("Gold to keep on hand for heals (a number, or auto)", "auto",
-                        cast=lambda t: t if t == "auto" else int(t))
-        over = self.ask("Bank gold once you hold more than (a number, auto, or 0 = never bank)", "auto",
-                        cast=lambda t: t if t == "auto" else int(t))
-        skill = self.ask("Use your cheapest special ability in fights below HP % (0 = never)", 0, cast=int)
+        keep = self.ask("Gold to keep on hand for heals (a number, or auto)", auto(d["bank_keep"]), cast=num_or_auto)
+        over = self.ask("Bank gold once you hold more than (a number, auto, or 0 = never bank)", auto(d["bank_over"]),
+                        cast=num_or_auto)
+        skill = self.ask("Use your cheapest special ability in fights below HP % (0 = never)", d["skill_below_pct"], cast=int)
         return {"n": n, "mode": mode, "fairy": fairy, "keep_gems": kg, "heal_below_pct": heal,
                 "bank_keep": None if keep == "auto" else keep, "bank_over": None if over == "auto" else over,
                 "skill_below_pct": skill}
@@ -245,7 +281,7 @@ class Repl:
             return None
         opts = {}
         if args:
-            opts = {"n": 20 if kind == "forest" else 10}
+            opts = self.load_farm_options(kind)  # what you used last, with the options you typed on top
             keys = {"keep": "bank_keep", "over": "bank_over", "heal": "heal_below_pct", "skill": "skill_below_pct",
                     "gems": "keep_gems", "restore": "restore_below_pct"}
             for a in args:
@@ -267,6 +303,7 @@ class Repl:
             except (EOFError, KeyboardInterrupt):
                 self.note("[yellow]Farm cancelled.[/]")
                 return None
+        self.save_farm_options(kind, opts)
         n = opts.pop("n")
         last = [0.0]
 
