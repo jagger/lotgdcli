@@ -27,6 +27,7 @@ human would: one deliberate action at a time, and only options the page offers.
   It banks gold above `bank_keep` (default 150) whenever gold on hand passes `bank_over` (default 300; 0 = off). It obeys the same rate limit and daily cap, stops on unknown pages, HP under 25% mid-fight, or death, and never
   runs, shops, banks, chats, mails or attacks. A call over 120 s goes to the background and its result arrives
   later, so use `max_requests` of about 300. If it stops mid-fight, press `F` yourself.
+- `lotgd_farm_graveyard(torments, restore_below_pct, restore, max_requests)`: the same for a dead character: from the Graveyard menu it torments souls (Look for Something to Torment, Fight to the end), restoring soul before a torment when it is low (costs favor), never fleeing, and stops when torments run out. One short summary with the favor gained.
 - `lotgd_submit(..., expect="bank.php")`: refuse the post unless the form posts there.
 - `lotgd_mail`: `"open"` the mailbox popup (then `lotgd_choose`/`lotgd_submit` on it),
   `"close"` to go back to the game page. Stats show `Mail: N new` when there's unread mail,

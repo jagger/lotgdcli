@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- **`:farm` in the terminal client:** from the forest menu, `:farm [n] [look|thrill|mix] [fairy=auto|accept|decline] [skill=50]` runs the forest loop (same as `lotgd_farm`); from the graveyard menu, `:farm [n]` runs torments. Ctrl-C stops it; a hint shows in the command bar on those menus.
+- **Graveyard farm:** new `lotgd_farm_graveyard(torments, restore_below_pct, restore, max_requests)` MCP tool and the graveyard mode of `:farm`. Looks for something to torment and fights to the end, restores soul (costs favor) before a torment when soul is under `restore_below_pct` (default 35) of max, never flees, and stops when no torments are left. Matched on `graveyard.php?op=` hrefs; offline tests in `tests/test_farm.py`.
+- `lotgd_farm(skill_below_pct=0)`: in a fight below this HP%, use the cheapest special ability instead of Fight (parity with the Android app; off by default).
+- The farm loops now live in `lotgd/farm.py`, shared by the MCP server and the REPL.
 - **`lotgd_farm` bank loop fix:** with `bank_keep` above `bank_over` (e.g. 400 vs 300) and gold between them, the bank trip deposited nothing, sent no request and the loop spun forever at full CPU, hanging the MCP server. It now banks only when gold exceeds both, and never loops on an empty trip.
 
 - **`lotgd_farm` heal check:** if the full heal didn't raise HP (the Complete Healing button shows no price, so a poor character could not tell), it returns to the forest and stops instead of counting a heal and ending up stuck at the healer.

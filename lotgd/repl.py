@@ -20,6 +20,7 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
+from .farm import Farm, farm_action, grave_action
 from .sidebar import header, stat_lines, stat_summary
 from .paths import RAW_DIR
 
@@ -27,6 +28,8 @@ HELP = """\
   <key>      follow the nav with that hotkey (no Enter needed)
   #<n>       follow nav or in-text link number n (e.g. shop items)
   :f[<n>]    fill and submit form n (default 1)
+  :farm [n] [look|thrill|mix] [fairy=auto|accept|decline] [skill=50]
+             auto-fight n kills in the forest, or n torments in the graveyard (Ctrl-C stops)
   :mail      open your mail (Ye Olde Mail); :back returns to the game
   PgDn PgUp  scroll long page text (space, arrow keys too)
   :r         reload the current page
@@ -36,6 +39,7 @@ HELP = """\
   :q         quit
   ?          this help"""
 
+MIN_INTERVAL = 1.5  # seconds between requests while farming
 PANE_MIN_WIDTH = 100  # narrower terminals keep the stacked layout
 NAV_WIDTH = 28  # menu pane
 NAV_WIDTH_2COL = 22  # each menu column when a long menu flows into two
@@ -92,7 +96,7 @@ class Repl:
 
     def bar_lines(self, page, width):
         """The command bar: form/mail hints and messages, with help on the right."""
-        left = [Text(h.strip(), style="dim cyan") for h in (self.form_hint(page),
+        left = [Text(h.strip(), style="dim cyan") for h in (self.form_hint(page), self.farm_hint(page),
                 MAIL_HINT if self.game is not None else "") if h.strip()]
         left += [n if isinstance(n, Text) else Text.from_markup(str(n)) for n in self.notes]
         right = Text("? help · :q quit", style="dim")
@@ -183,6 +187,64 @@ class Repl:
             key = f"[{nav.key.upper()}]" if nav.key else f"[#{i}]"
             lines.append((Text.assemble((key.ljust(6), "bright_cyan"), nav.label), False))
         return lines
+
+    @staticmethod
+    def farm_hint(page):
+        if farm_action(page)[0] == "forest":
+            return "  :farm [n] auto-fights in the forest"
+        if grave_action(page)[0] == "grave":
+            return "  :farm [n] auto-torments in the graveyard"
+        return ""
+
+    def farm(self, args):
+        """:farm [n] [look|thrill|mix] [fairy=...] [skill=pct]: run the farm loop for this page."""
+        page = self.c.page
+        kind = "forest" if farm_action(page)[0] in ("forest", "fight", "fairy") else (
+            "graveyard" if grave_action(page)[0] in ("grave", "fight") else None)
+        if not kind:
+            self.note("[yellow]:farm works from the forest menu or the graveyard menu.[/]")
+            return None
+        n, kw = 20 if kind == "forest" else 10, {}
+        for a in args:
+            if a.isdigit():
+                n = int(a)
+            elif a in ("look", "thrill", "mix"):
+                kw["mode"] = a
+            elif a.startswith("fairy=") and a[6:] in ("auto", "accept", "decline"):
+                kw["fairy"] = a[6:]
+            elif a.startswith("skill=") and a[6:].isdigit():
+                kw["skill_below_pct"] = int(a[6:])
+            else:
+                self.note(f"[yellow]:farm: don't understand {escape(a)!r}.[/]")
+                return None
+        last = [0.0]
+
+        def req(fn, *a):
+            wait = last[0] + MIN_INTERVAL - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                return fn(*a)
+            finally:
+                last[0] = time.monotonic()
+
+        def progress(f):
+            self.con.print(f"[dim]{escape(f.line())}[/]", end="\r")
+
+        f = Farm(self.c, req=req, max_requests=max(60, n * 25), progress=progress)
+        self.con.print(f"[bold]Farming the {kind} ({n}). Ctrl-C stops.[/]")
+        try:
+            if kind == "forest":
+                f.forest(kills=n, **kw)
+            else:
+                f.graveyard(torments=n)
+        except KeyboardInterrupt:
+            f.stop = "stopped by you"
+        except requests.RequestException as e:
+            f.stop = f"network error: {e}"
+        self.con.print()
+        self.note(escape(f.summary()))
+        return self.c.page
 
     @staticmethod
     def form_hint(page):
@@ -431,6 +493,8 @@ class Repl:
                     # back to the game page as it was: no request, and its links still work
                     new, self.game = self.game, None
                     self.c.page = new
+                elif cmd == ":farm" or cmd.startswith(":farm "):
+                    new = self.farm(cmd.split()[1:])
                 elif cmd == ":f" or (cmd.startswith(":f") and cmd[2:].strip().isdigit()):
                     new = self.fill(int(cmd[2:]) if cmd[2:].strip() else 1)  # ":f2" or ":f 2"
                 else:
