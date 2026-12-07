@@ -4,8 +4,8 @@ Play [Legend of the Green Dragon](https://en.wikipedia.org/wiki/Legend_of_the_Gr
 from your terminal. lotgdcli logs in to a LoTGD web server, turns each page into
 colored text, and lets you play with single keypresses, just like the hotkeys on the website.
 
-It defaults to https://lotgd.example, but should work with other LoTGD 2.0.x
-(+nb Edition) servers via `--url`.
+There is no built-in server: give yours with `--url` (or set `LOTGD_URL`). It targets
+LoTGD 2.0.x (+nb Edition) servers.
 
 ```
 ───────────────────────────────── Forest ─────────────────────────────────
@@ -31,7 +31,7 @@ You need Python 3.9+ on Linux or macOS. On Windows, use WSL.
 
 ```sh
 pipx install git+https://github.com/jagger/lotgdcli
-lotgd -u YourCharacter
+lotgd --url https://your.server/ -u YourCharacter   # or export LOTGD_URL once
 ```
 
 **From a clone:**

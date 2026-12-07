@@ -11,7 +11,8 @@ from .repl import Repl
 
 def main():
     ap = argparse.ArgumentParser(prog="lotgd", description="Terminal client for Legend of the Green Dragon")
-    ap.add_argument("--url", default=DEFAULT_URL, help=f"server base URL (default {DEFAULT_URL})")
+    ap.add_argument("--url", default=os.environ.get("LOTGD_URL", DEFAULT_URL),
+                    help="server base URL (or set LOTGD_URL)")
     ap.add_argument("--user", "-u", help="character name to log in as (omit to browse logged out)")
     ap.add_argument("--login", "-l", action="store_true",
                     help="log in as LOTGD_USER or the credentials file's user when -u isn't given")
@@ -22,6 +23,8 @@ def main():
                          "~/.lotgdcli/credentials for -l/-u and the MCP server; the first one saved "
                          "is the default, others are kept")
     args = ap.parse_args()
+    if not args.url and not args.save_login:
+        sys.exit("No server: pass --url https://your.server/ or set LOTGD_URL.")
     if args.save_login:
         try:
             user = args.user or input("Character name: ").strip()

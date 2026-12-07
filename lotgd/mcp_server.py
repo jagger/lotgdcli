@@ -52,7 +52,10 @@ _user = None  # character logged in as
 def _get_client():
     global _client
     if _client is None:
-        _client = Client(os.environ.get("LOTGD_URL", DEFAULT_URL), os.environ.get("LOTGD_DEBUG") or None)
+        url = os.environ.get("LOTGD_URL", DEFAULT_URL)
+        if not url:
+            raise RuntimeError("No server configured: set LOTGD_URL to your LoTGD server URL")
+        _client = Client(url, os.environ.get("LOTGD_DEBUG") or None)
     return _client
 
 

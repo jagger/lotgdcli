@@ -1,7 +1,7 @@
 # lotgdcli
 
 Terminal client for Legend of the Green Dragon (LoTGD 2.0.x +nb Edition) web servers.
-Default server: https://lotgd.example (run by a friend of the repo owner).
+No default server: pass `--url` or set `LOTGD_URL`.
 
 ## The GitHub repo is the source of truth
 

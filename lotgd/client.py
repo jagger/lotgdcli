@@ -12,12 +12,12 @@ import requests
 from .parser import parse
 from .paths import CACHE_DIR, OLD_CACHE_DIR
 
-DEFAULT_URL = "https://lotgd.example/"
+DEFAULT_URL = ""  # no built-in server: pass --url or set LOTGD_URL
 SKIN = "legacy:jade.htm"  # parser is written against this skin's layout
 
 
 class _Session(requests.Session):
-    """Keeps every request to an https server on https. Some servers (example
+    """Keeps every request to an https server on https. Some servers (e.g.
     behind Cloudflare) redirect to http:// after login, which would send the
     session cookie in the clear."""
 

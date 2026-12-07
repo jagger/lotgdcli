@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
+- **No built-in server:** the example default is gone. Pass `--url` or set `LOTGD_URL` (CLI and MCP server).
+
 - **Bracketed links are menu entries:** a link whose text starts with its own hotkey (`[1] Upgrade Your Hat`, `[H] Return to ...`, a shop's `[3]` item rows) is now a side-menu entry you press by key, not a numbered in-text link (`[#2]`). A bare `[1]` is named from its row (`Box of Dog – 750 gold`). The menu no longer shows `[V]   [V] Return to ...` twice. Other links in the page text stay `#n`.
 - **`:farm` remembers your options:** the last forest and graveyard options (stored in `~/.lotgdcli/cache/farm-options.json`) are the defaults in the prompts, and the base for `:farm 30 thrill`-style shortcuts, which are saved too.
 - **`:farm` shows the game as it runs:** the normal screen (fight text, menu, stats) is redrawn after every request, with a `FARMING` status (count, requests, current action) in the command bar. Ctrl-C still stops it.
