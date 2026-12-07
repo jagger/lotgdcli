@@ -19,7 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from .client import DEFAULT_URL, Client
 from .farm import (Farm, _num, bank_trip, farm_action, grave_action, nav_by as _nav,  # noqa: F401
                    stat_dict, status_of)
-from .credentials import CRED_FILE, load_credentials, saved_characters
+from .credentials import CRED_FILE, default_server, load_credentials, normalize_server, saved_characters
 from .paths import CACHE_DIR
 
 # Keep it polite: at most one request per MIN_INTERVAL seconds, and a hard cap on
@@ -52,9 +52,10 @@ _user = None  # character logged in as
 def _get_client():
     global _client
     if _client is None:
-        url = os.environ.get("LOTGD_URL", DEFAULT_URL)
+        url = default_server() or os.environ.get("LOTGD_URL", DEFAULT_URL)
         if not url:
-            raise RuntimeError("No server configured: set LOTGD_URL to your LoTGD server URL")
+            raise RuntimeError("No server configured: save a character with `lotgd --save-login --url "
+                               "https://your.server/` or set LOTGD_URL")
         _client = Client(url, os.environ.get("LOTGD_DEBUG") or None)
     return _client
 
@@ -180,17 +181,25 @@ def render(page, note="", check_badnav=True, logout=False):
 
 
 @mcp.tool()
-def lotgd_login(character: str | None = None) -> str:
+def lotgd_login(character: str | None = None, server: str | None = None) -> str:
     """Log in with a saved character. Returns the first in-game page.
 
     character: name of a character saved in the credentials file (`lotgd --save-login
         -u Name`). Omit it for the default character (LOTGD_USER or the file's `user=`).
         Only the name goes through here; the password comes from the file/environment.
+    server: only needed when the same name is saved on several servers; the server URL
+        (or part of it, e.g. the host) to pick one. Each saved character remembers its server.
     """
-    global _user
-    user, password = load_credentials(character or None)
-    if not (user and password):
-        names = saved_characters()
+    global _user, _client
+    if server:
+        want = server.strip().lower()
+        hits = [(n, s) for n, s in saved_characters() if s and want in s.lower()
+                and (not character or n.lower() == character.lower())]
+        server = hits[0][1] if hits else normalize_server(server)
+    user, password, url = load_credentials(character or None, server=server)
+    url = url or os.environ.get("LOTGD_URL", DEFAULT_URL)
+    if not (user and password and url):
+        names = [f"{n} ({s})" if s else n for n, s in saved_characters()]
         who = f"for {character!r} " if character else ""
         saved = f" Saved characters: {', '.join(names)}." if names else ""
         return (f"No credentials configured {who}(nothing was sent).{saved} Ask the user to run "
@@ -198,10 +207,12 @@ def lotgd_login(character: str | None = None) -> str:
     with _lock:
         c = _get_client()
         if c.logged_in:
-            if _user and _user.lower() == user.lower():
+            if _user and _user.lower() == user.lower() and normalize_server(c.base) == normalize_server(url):
                 return f"Already logged in as {_user}.\n\n" + render(c.page, check_badnav=False)
-            return (f"Already logged in as {_user}. Log out in the game first (e.g. \"Quit to the "
-                    f"fields\"), then log in as {user}. Nothing was sent.")
+            return (f"Already logged in as {_user} on {c.base}. Log out in the game first (e.g. "
+                    f"\"Quit to the fields\"), then log in as {user}. Nothing was sent.")
+        if normalize_server(c.base) != normalize_server(url):  # a different server: start a fresh session there
+            _client = c = Client(url, os.environ.get("LOTGD_DEBUG") or None)
         if not c.page:
             _request(c.home)
         page = _request(c.login, user, password)

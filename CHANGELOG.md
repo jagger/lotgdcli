@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-06
+
+- **Servers are saved per character:** `~/.lotgdcli/credentials` now holds a `server=` line with each character, so the URL is set once (`lotgd --save-login --url https://your.server/`) and `lotgd -u Name` / `lotgd --login` connect to it. Plain `lotgd` browses the default character's server. Files without `server=` keep working through `--url` / `LOTGD_URL`.
+- **Multiple servers:** the same character name can be saved on different servers; `--url` (CLI) or the new `server` argument of `lotgd_login` (MCP) picks one. The MCP server starts a fresh session when you log in on another server after logging out.
+
 ## [1.0.0] - 2026-12-06
 
 - **No built-in server:** the example default is gone. Pass `--url` or set `LOTGD_URL` (CLI and MCP server).

@@ -4,7 +4,7 @@ Play [Legend of the Green Dragon](https://en.wikipedia.org/wiki/Legend_of_the_Gr
 from your terminal. lotgdcli logs in to a LoTGD web server, turns each page into
 colored text, and lets you play with single keypresses, just like the hotkeys on the website.
 
-There is no built-in server: give yours with `--url` (or set `LOTGD_URL`). It targets
+There is no built-in server: give yours with `--url` once and it is saved with your character (`--save-login`), so you never type it again. You can save characters on several servers. It targets
 LoTGD 2.0.x (+nb Edition) servers.
 
 ```
@@ -31,7 +31,7 @@ You need Python 3.9+ on Linux or macOS. On Windows, use WSL.
 
 ```sh
 pipx install git+https://github.com/jagger/lotgdcli
-lotgd --url https://your.server/ -u YourCharacter   # or export LOTGD_URL once
+lotgd --url https://your.server/ -u YourCharacter   # first time; add --save-login to remember it
 ```
 
 **From a clone:**
@@ -53,7 +53,7 @@ lotgd -u YourCharacter                 # prompts for your password
 LOTGD_PASSWORD=secret lotgd -u Name    # password from the environment
 lotgd --login                          # character + password from the credentials file
 lotgd                                  # browse logged out (news, warrior list, ...)
-lotgd --url https://other.server/ -u Name
+lotgd --url https://other.server/ -u Name   # a second server; --save-login keeps it too
 lotgd -u Name --debug                  # see Troubleshooting
 ```
 
@@ -71,11 +71,18 @@ in `[Name]` sections:
 
 ```ini
 user=Main
+server=https://your.server/
 password=...
 
 [Alt]
+server=https://other.server/
 password=...
 ```
+
+Each character remembers its server, so `lotgd -u Alt` connects to the right one. The same name
+can be saved on several servers; `--url` picks between them (`lotgd -u Hero --url https://other.server/`).
+`--save-login` takes the server from `--url` (or `LOTGD_URL`) and asks if neither is given. A
+character saved without a `server=` line (older files) uses `--url` / `LOTGD_URL`.
 
 That folder is
 owner-only (700) and the file is 600. If something loosens the file's permissions,
@@ -208,14 +215,15 @@ Then ask Claude something like "play my LoTGD turns for today".
 | `lotgd_heal`    | Cheapest potion reaching `target_pct` of max HP              |
 
 The password is only read from the credentials file or `LOTGD_USER` /
-`LOTGD_PASSWORD`. `lotgd_login` takes a character *name* to pick one of several
-saved characters, but the password is never a tool argument, so it doesn't pass through the model.
+`LOTGD_PASSWORD`. `lotgd_login` takes a character *name* (and, if the same name is saved on
+several servers, a `server` URL or host) to pick one of several
+saved characters, each with its saved server, but the password is never a tool argument, so it doesn't pass through the model.
 To stay polite to the server, the MCP server waits at least `LOTGD_MIN_INTERVAL`
 seconds (default 1.5) between requests and stops after `LOTGD_MAX_REQUESTS`
 (default 2000) per local calendar day. The day's count is kept in
 `~/.lotgdcli/cache/requests.json`, shared by all `lotgd-mcp` processes, so
-reconnecting the server doesn't reset it. `LOTGD_URL` and `LOTGD_DEBUG` (a directory) work like
-`--url` and `--debug`.
+reconnecting the server doesn't reset it. `LOTGD_DEBUG` (a directory) works like `--debug`, and `LOTGD_URL` is the
+fallback server for characters saved without one.
 
 ## Troubleshooting
 

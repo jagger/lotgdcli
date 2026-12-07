@@ -1,7 +1,7 @@
 # lotgdcli
 
 Terminal client for Legend of the Green Dragon (LoTGD 2.0.x +nb Edition) web servers.
-No default server: pass `--url` or set `LOTGD_URL`.
+No default server: each saved character carries its server in `~/.lotgdcli/credentials` (`--save-login --url ...`); `LOTGD_URL` is the fallback.
 
 ## The GitHub repo is the source of truth
 

@@ -10,7 +10,7 @@ human would: one deliberate action at a time, and only options the page offers.
 
 ## Tools
 
-- `lotgd_login`: log in with the default character, or `character="Name"` for another
+- `lotgd_login`: log in with the default character, or `character="Name"` for another (add `server=` only if the name is saved on several servers)
   saved one. Passwords come from `~/.lotgdcli/credentials`, never from you. If it says none are configured,
   tell the user and stop.
 - `lotgd_look`: show the current page again (free, no request).
