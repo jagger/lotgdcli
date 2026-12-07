@@ -91,6 +91,13 @@ the client tightens them back on the next read and warns. A file left at the old
 stored as plain text, protected by those permissions, the same way `~/.netrc` or
 an SSH key without a passphrase is.
 
+### Icons and bank shortcuts
+
+The menu marks the main village areas and fight actions with emoji (🏦 bank, 🍺 inn, 🌲 forest,
+🧥 armor, 🏹 weapons, 🐴 stables, 🤺 PvP, 🔮 gypsy, 💎 gems; 👊 fight, 🏃 run, ✨ special ability);
+`LOTGD_ICONS=0` turns them off. On the bank's deposit or withdraw page, `:all` (or `:da` /
+`:wa`) moves everything in one step: all gold on hand, or the whole balance.
+
 ### The screen
 
 On terminals at least 100 columns wide, the screen is split into three panes in a

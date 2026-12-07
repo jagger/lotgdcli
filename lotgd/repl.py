@@ -22,7 +22,8 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from .farm import Farm, farm_action, grave_action
+from .farm import Farm, bank_all, farm_action, grave_action
+from .icons import nav_icon
 from .sidebar import header, stat_lines, stat_summary
 from .paths import CACHE_DIR, RAW_DIR
 
@@ -30,6 +31,7 @@ HELP = """\
   <key>      follow the nav with that hotkey (no Enter needed)
   #<n>       follow nav or in-text link number n (e.g. shop items)
   :f[<n>]    fill and submit form n (default 1)
+  :all       on the bank deposit/withdraw page: move everything (:da deposit all, :wa withdraw all)
   :farm      pick options, then auto-fight in the forest or torment in the graveyard (Ctrl-C stops)
   :farm 30 thrill fairy=accept keep=400 over=600 heal=50 skill=40   (skip the questions)
   :mail      open your mail (Ye Olde Mail); :back returns to the game
@@ -185,6 +187,7 @@ class Repl:
         """Menu entries as [(Text, is_header)], with section headers; in-text links are skipped."""
         lines = []
         section = None
+        any_icon = any(nav_icon(n) for n in page.navs if not n.inline)
         for i, nav in enumerate(page.navs, 1):
             if nav.inline:  # already numbered in the page text
                 continue
@@ -194,7 +197,8 @@ class Repl:
                     lines.append((header(section, NAV_WIDTH), True))
             key = f"[{nav.key.upper()}]" if nav.key else f"[#{i}]"
             label = re.sub(rf"^\[{re.escape(nav.key)}\]\s*", "", nav.label) if nav.key else nav.label
-            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), label), False))
+            icon = nav_icon(nav)
+            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), f"{icon} " if icon else "   " if any_icon else "", label), False))
         return lines
 
     @staticmethod
@@ -203,6 +207,10 @@ class Repl:
             return "  :farm  auto-fights in the forest (asks for options)"
         if grave_action(page)[0] == "grave":
             return "  :farm  auto-torments in the graveyard (asks for options)"
+        all_ = bank_all(page)
+        if all_:
+            word = "deposit" if "deposit" in all_[0][1][2].lower() else "withdraw"
+            return f"  :all  {word}s all {all_[0][3]} gold in one go (:da / :wa)"
         return ""
 
     def ask(self, label, default, choices=None, cast=str):
@@ -485,6 +493,18 @@ class Repl:
                 button = form.buttons[int(ans) - 1]
         return self.c.submit(form, values, button)
 
+    def bank_all_cmd(self, cmd, page):
+        """:all / :da / :wa: deposit all gold on hand or withdraw the whole balance from a bank form page."""
+        want = {":da": "deposit", ":deposit": "deposit", ":wa": "withdraw", ":withdraw": "withdraw"}.get(cmd)
+        for i, button, field, n in bank_all(page):
+            if want is None or want in button[2].lower():
+                values = {f.name: f.value for f in page.forms[i - 1].fields if f.kind == "hidden"}
+                values[field] = str(n)
+                return self.c.submit(page.forms[i - 1], values, button)
+        self.note("[yellow]Nothing to move here: open the bank's deposit or withdraw page first "
+                  "(and have gold on hand or in the bank).[/]")
+        return None
+
     def login(self):
         if not self.user:
             self.user = self.con.input("Character name: ").strip()
@@ -583,6 +603,8 @@ class Repl:
                     # back to the game page as it was: no request, and its links still work
                     new, self.game = self.game, None
                     self.c.page = new
+                elif cmd in (":all", ":da", ":wa", ":deposit", ":withdraw"):
+                    new = self.bank_all_cmd(cmd, page)
                 elif cmd == ":farm" or cmd.startswith(":farm "):
                     new = self.farm(cmd.split()[1:])
                 elif cmd == ":f" or (cmd.startswith(":f") and cmd[2:].strip().isdigit()):

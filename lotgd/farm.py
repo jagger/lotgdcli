@@ -391,3 +391,23 @@ class Farm:
         what = "torments" if self.kind == "graveyard" else "kills"
         extra = f" · {self.doing}" if self.doing else ""
         return f"{what} {self.won} · requests {self.requests}{extra}"
+
+
+def bank_all(page):
+    """On a bank deposit/withdraw form page: [(form_number, button, field_name, amount)], one
+    per button that can move everything (gold on hand to deposit, the balance to withdraw)."""
+    st = stat_dict(page)
+    gold, banked = _num(st.get("Gold")), _num(st.get("Bankgold"))
+    out = []
+    for i, form in enumerate(page.forms, 1):
+        if "bank.php" not in (form.action or ""):
+            continue
+        field = next((f for f in form.fields if f.kind == "text"), None)
+        if not field:
+            continue
+        for b in form.buttons:
+            label = b[2].lower()
+            n = gold if "deposit" in label else banked if "withdraw" in label else None
+            if n and n > 0:
+                out.append((i, b, field.name, n))
+    return out

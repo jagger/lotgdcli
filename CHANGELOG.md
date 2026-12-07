@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
+- **Emoji icons in the menu:** bank 🏦, inn 🍺, forest 🌲, armor 🧥, weapons 🏹, stables 🐴, PvP 🤺, gypsy 🔮, anything "gem" 💎, and fight actions: fight 👊, run 🏃, special ability ✨, auto-fight ⏩. `LOTGD_ICONS=0` turns them off.
+- **Bank shortcuts:** on the bank's deposit or withdraw page, `:all` (or `:da` / `:wa`) deposits all gold on hand or withdraws the whole balance in one step; a hint shows in the command bar.
+
 ## [1.0.1] - 2026-12-06
 
 - **Servers are saved per character:** `~/.lotgdcli/credentials` now holds a `server=` line with each character, so the URL is set once (`lotgd --save-login --url https://your.server/`) and `lotgd -u Name` / `lotgd --login` connect to it. Plain `lotgd` browses the default character's server. Files without `server=` keep working through `--url` / `LOTGD_URL`.
