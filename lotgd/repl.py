@@ -81,15 +81,23 @@ class Repl:
     border = "green"
     farming = False
 
+    fight_hp = None  # HP last seen in the current fight (None = not in a fight)
+    fight_hurt = False
+
     def border_colour(self, page):
-        """Green normally; red while farming, hurt (HP under max) and in a fight.
-        Back to green once the fight ends."""
+        """Green normally; red once you've taken damage in the current fight (a flawless
+        victory earns an extra turn, so red means this fight won't give one). HP at the
+        start of the fight doesn't count. Back to green when the fight ends."""
         in_fight = farm_action(page)[0] == "fight" or grave_action(page)[0] == "fight"
-        if self.farming and in_fight:
-            st = status_of(page)
-            if st.get("hp") is not None and st.get("max_hp") and st["hp"] < st["max_hp"]:
-                return "red"
-        return "green"
+        if not (self.farming and in_fight):
+            self.fight_hp, self.fight_hurt = None, False
+            return "green"
+        hp = status_of(page).get("hp")
+        if hp is not None:
+            if self.fight_hp is not None and hp < self.fight_hp:
+                self.fight_hurt = True
+            self.fight_hp = hp
+        return "red" if self.fight_hurt else "green"
 
     def show(self, page, reserve=0):
         con = self.con

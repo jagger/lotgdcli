@@ -170,6 +170,28 @@ class ReplOptions(unittest.TestCase):
         self.assertEqual((o["n"], o["mode"], o["fairy"], o["bank_keep"]), (20, "thrill", "accept", 400))
 
 
+class FightBorder(unittest.TestCase):
+    def test_red_only_after_damage_in_this_fight(self):
+        from unittest import mock
+        from lotgd import repl
+        r = repl.Repl.__new__(repl.Repl)
+        r.farming, r.fight_hp, r.fight_hurt = True, None, False
+        fight, other = object(), object()
+
+        def run(page, hp, fighting):
+            with mock.patch.object(repl, "farm_action", return_value=("fight" if fighting else "forest", None)), \
+                 mock.patch.object(repl, "grave_action", return_value=("none", None)), \
+                 mock.patch.object(repl, "status_of", return_value={"hp": hp, "max_hp": 100}):
+                return r.border_colour(page)
+
+        self.assertEqual(run(fight, 90, True), "green")   # started 10 under max: still flawless
+        self.assertEqual(run(fight, 90, True), "green")   # redraw of the same page
+        self.assertEqual(run(fight, 80, True), "red")     # took a hit
+        self.assertEqual(run(fight, 85, True), "red")     # regen doesn't undo it
+        self.assertEqual(run(other, 85, False), "green")  # fight over
+        self.assertEqual(run(fight, 85, True), "green")   # next fight starts clean
+
+
 class HotkeyLinks(unittest.TestCase):
     HTML = """<html><body><table><tr><td class="nav"><a class="nav" href="village.php?c=1-2"><span class="navhi">V</span> Return</a></td>
     <td><p>Shop</p>
