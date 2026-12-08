@@ -2,7 +2,7 @@
 import unittest
 
 from lotgd.farm import bank_all
-from lotgd.icons import AREAS, nav_icon
+from lotgd.icons import AREAS, SKILLS, nav_icon, skill_icon
 from lotgd.parser import Form, Field, Nav, Page
 
 
@@ -21,7 +21,27 @@ class Icons(unittest.TestCase):
                                             "forest.php?op=fight&skill=MP&l=1&c=1")}
         self.assertEqual(len(fight), 3)
         self.assertFalse(fight & set(AREAS.values()))
-        self.assertIsNone(nav_icon(nav("news.php?c=1-2")))
+        self.assertIsNone(nav_icon(nav("mail.php?c=1-2")))
+
+
+class Skills(unittest.TestCase):
+    def test_group_icons(self):
+        icons = {skill_icon(f"forest.php?op=fight&skill={c}&l=1&c=1") for c in SKILLS}
+        self.assertEqual(len(icons), len(SKILLS))
+        self.assertEqual(nav_icon(nav("forest.php?op=fight&skill=TS&l=1&c=1")), SKILLS["TS"])
+        self.assertEqual(skill_icon("forest.php?op=fight&skill=ZZ&l=1"), "✨")
+        self.assertIsNone(skill_icon("forest.php?op=fight&c=1"))
+
+    def test_groups_get_own_header(self):
+        from bs4 import BeautifulSoup
+        from lotgd.parser import parse_navs
+        a = lambda c, k, n: f"<a href='forest.php?op=fight&skill={c}&l=1' accesskey='{k}' class='nav'>{n}</a>"
+        html = ("<table><tr><td class='nav'><span class='navhead'>Special Abilities</span>"
+                "<span class='navhelp'><span>Thieving Skills (5 points)</span></span>" + a("TS", "I", "Insult") +
+                "<span class='navhelp'><span>Mystical Powers (2 points)</span></span>" + a("MP", "R", "Regeneration") +
+                "</td></tr></table>")
+        navs = parse_navs(BeautifulSoup(html, "html.parser"))
+        self.assertEqual([n.section for n in navs], ["Thieving Skills (5 points)", "Mystical Powers (2 points)"])
 
 
 class BankAll(unittest.TestCase):

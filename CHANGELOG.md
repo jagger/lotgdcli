@@ -3,7 +3,13 @@
 All notable changes to lotgdcli. Format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-07
+
+- **Ability groups are titled and iconned:** each specialty's abilities sit under their own header ("Thieving Skills (5 points)") with a group icon (MP 🧙, DA 🦇, TS 🥷, LT 🌿, BM 🔥, CL 🙏, other ✨), so a multiclassed character's abilities don't run together.
+- **More menu icons:** train 🥋, hall of fame 🏆, news 📰, warriors list 📜, clan 🏰, account 👤, prefs 🔧, healer 🧪, graveyard 🪦, dwellings 🏠, backpack 🎒, beggar's lane 🥣.
+
+- **Farm UI turns red when hurt:** while `:farm` runs, the frame border switches from green to red while HP is under max and a fight is in progress, and back to green as soon as the fight ends.
+- **Farm stops at 0 turns:** the forest farm (terminal and MCP) ends with "out of turns" at the forest menu instead of retrying and spamming the server. A fight in progress still finishes.
 
 ## [1.1.0] - 2026-12-07
 

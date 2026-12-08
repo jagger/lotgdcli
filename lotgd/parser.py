@@ -336,6 +336,10 @@ def parse_navs(soup):
             classes = el.get("class") or []
             if el.name == "span" and "navhead" in classes:
                 section = _clean(el.get_text()).strip("—- ")
+            elif el.name == "span" and "navhelp" in classes and re.search(r"\(\d+ points?\)", el.get_text()):
+                # a specialty's title ("Thieving Skills (5 points)") heads its own abilities,
+                # so a multiclassed character's groups don't run together
+                section = _clean(el.get_text()).strip("—- ")
             elif el.name == "a" and "nav" in classes and el.get("href"):
                 key = el.get("accesskey") or ""
                 if isinstance(key, list):  # bs4 treats accesskey as multi-valued

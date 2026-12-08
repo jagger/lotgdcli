@@ -95,6 +95,30 @@ class Graveyard(unittest.TestCase):
         self.assertEqual(f.requests, 4)
 
 
+
+class TestOutOfTurns(unittest.TestCase):
+    def test_stops_without_requests_at_zero_turns(self):
+        from lotgd.parser import Text
+
+        class C:
+            logged_in = True
+            sent = []
+
+            def is_logged_out(self, page):
+                return False
+
+            def get(self, href):
+                self.sent.append(href)
+                return self.page
+        c = C()
+        navs = [Nav("(L) Look for Something to Kill", "forest.php?op=search"),
+                Nav("(T) Go Thrillseeking", "forest.php?op=search&type=thrill")]
+        c.page = Page("", "The Forest", None, navs, [], [("Turns", "0"), ("Hitpoints", "10/10"), ("Level", "1")], "")
+        c.page.body = Text("")
+        f = Farm(c, check=lambda: None).forest(kills=5, bank_over=0)
+        self.assertEqual(f.stop, "out of turns")
+        self.assertEqual(c.sent, [])
+
 if __name__ == "__main__":
     unittest.main()
 

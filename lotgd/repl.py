@@ -22,8 +22,8 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from .farm import Farm, bank_all, farm_action, grave_action
-from .icons import nav_icon
+from .farm import Farm, status_of, bank_all, farm_action, grave_action
+from .icons import nav_icon, skill_icon
 from .sidebar import header, stat_lines, stat_summary
 from .paths import CACHE_DIR, RAW_DIR
 
@@ -78,27 +78,41 @@ class Repl:
         never prints below the prompt and scrolls the top of the screen away."""
         self.notes.append(markup)
 
+    border = "green"
+    farming = False
+
+    def border_colour(self, page):
+        """Green normally; red while farming, hurt (HP under max) and in a fight.
+        Back to green once the fight ends."""
+        in_fight = farm_action(page)[0] == "fight" or grave_action(page)[0] == "fight"
+        if self.farming and in_fight:
+            st = status_of(page)
+            if st.get("hp") is not None and st.get("max_hp") and st["hp"] < st["max_hp"]:
+                return "red"
+        return "green"
+
     def show(self, page, reserve=0):
         con = self.con
         if page is not self.shown:
             self.scroll = 0  # a new page starts at its top
             self.shown = page
+        self.border = self.border_colour(page)
         con.clear()  # each page starts at the top, so the menu doesn't jump around (no-op when piped)
         if con.is_terminal and con.width >= PANE_MIN_WIDTH:
             self.show_panes(page, reserve)
             self.notes = []
             return
-        con.rule(Text(page.title or "LoTGD", style="bold"), style="green")
+        con.rule(Text(page.title or "LoTGD", style="bold"), style=self.border)
         con.print(page.body)
         con.print()
         self.show_navs(page)
         stats = stat_summary(page, self.c.gear_level)
         if stats:
-            con.rule(style="green")
+            con.rule(style=self.border)
             for line in stats:
                 con.print(line)
         if self.game is not None:
-            con.rule(style="green")
+            con.rule(style=self.border)
             con.print(Text(MAIL_HINT, style="dim cyan"))
         for note in self.notes:
             con.print(note)
@@ -147,7 +161,7 @@ class Repl:
         shown += [Text("")] * (avail - len(shown))
 
         grid = Table(box=box.SQUARE, show_header=False, show_edge=False, expand=True,
-                     padding=(0, 1), border_style="green")
+                     padding=(0, 1), border_style=self.border)
         cells = []
         if navs:  # popups (mail) have no menu: give the text the room
             grid.add_column(width=navw, no_wrap=True, overflow="ellipsis")
@@ -161,8 +175,8 @@ class Repl:
             cells.append(Text("\n").join(stats))
         grid.add_row(*cells)
         title = Text(" " + (page.title or "LoTGD") + " ", style="bold bright_white")
-        con.print(Panel(Group(grid, Rule(style="green"), Padding(Group(*bar), (0, 1))),
-                        title=title, title_align="left", border_style="green", padding=0,
+        con.print(Panel(Group(grid, Rule(style=self.border), Padding(Group(*bar), (0, 1))),
+                        title=title, title_align="left", border_style=self.border, padding=0,
                         box=box.ROUNDED, height=height - 1))
 
     def nav_column(self, page, avail):
@@ -194,7 +208,8 @@ class Repl:
             if nav.section != section:
                 section = nav.section
                 if section:
-                    lines.append((header(section, NAV_WIDTH), True))
+                    gi = skill_icon(nav.href) if re.search(r"\(\d+ points?\)", section) else None
+                    lines.append((header(f"{gi} {section}" if gi else section, NAV_WIDTH), True))
             key = f"[{nav.key.upper()}]" if nav.key else f"[#{i}]"
             label = re.sub(rf"^\[{re.escape(nav.key)}\]\s*", "", nav.label) if nav.key else nav.label
             icon = nav_icon(nav)
@@ -329,6 +344,7 @@ class Repl:
             self.note(f"[bold green]FARMING[/] {escape(f.line())} · Ctrl-C stops")
             self.show(self.c.page)
 
+        self.farming = True
         f = Farm(self.c, req=req, max_requests=max(60, n * 25), progress=progress)
         try:
             if kind == "forest":
@@ -339,6 +355,7 @@ class Repl:
             f.stop = "stopped by you"
         except requests.RequestException as e:
             f.stop = f"network error: {e}"
+        self.farming = False
         self.note(escape(f.summary()))
         return self.c.page
 

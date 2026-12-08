@@ -6,7 +6,22 @@ import os
 import re
 
 AREAS = {"bank": "🏦", "inn": "🍺", "forest": "🌲", "armor": "🧥", "weapons": "🏹",
-         "stables": "🐴", "pvp": "🤺", "gypsy": "🔮"}
+         "stables": "🐴", "pvp": "🤺", "gypsy": "🔮", "train": "🥋", "hof": "🏆",
+         "news": "📰", "list": "📜", "clan": "🏰", "account": "👤", "prefs": "🔧",
+         "healer": "🧪", "graveyard": "🪦"}
+MODULES = {"dwellings": "🏠", "backpack": "🎒", "beggarslane": "🥣"}
+
+# special ability groups, by the skill= code in the fight link (default ✨)
+SKILLS = {"MP": "🧙", "DA": "🦇", "TS": "🥷", "LT": "🌿", "BM": "🔥", "CL": "🙏"}
+DEFAULT_SKILL = "✨"
+
+
+def skill_icon(href):
+    """The emoji for a special ability's group, or None if the link isn't one."""
+    if os.environ.get("LOTGD_ICONS", "1") == "0":
+        return None
+    m = re.search(r"op=fight&skill=(\w+)", href)
+    return SKILLS.get(m[1], DEFAULT_SKILL) if m else None
 
 
 def nav_icon(nav):
@@ -16,7 +31,7 @@ def nav_icon(nav):
         return None
     href = nav.href
     if re.search(r"op=fight&skill=", href):
-        return "✨"
+        return skill_icon(href)
     if re.search(r"op=fight&auto=", href):
         return "⏩"
     if re.search(r"op=fight\b", href):
@@ -25,5 +40,8 @@ def nav_icon(nav):
         return "🏃"
     if "gem" in nav.label.lower():
         return "💎"
+    m = re.search(r"runmodule\.php\?module=(\w+)", href)
+    if m:
+        return MODULES.get(m[1])
     m = re.match(r"^([a-z]+)\.php\?c=[^&]*$", href)
     return AREAS.get(m[1]) if m else None

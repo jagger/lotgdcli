@@ -256,6 +256,9 @@ class Farm:
                 if re.search(r"you have slain", after.body.plain, re.I):
                     self.won += 1
             elif kind == "forest":
+                if st.get("turns") == 0:
+                    self.stop = "out of turns"
+                    break
                 if over > 0 and (st.get("gold") or 0) > max(over, keep):
                     n, err = bank_trip(c, keep, self.rq)
                     self.banked += n
@@ -300,7 +303,7 @@ class Farm:
                 break
         over, keep = limits(status_of(c.page))
         self.reserve = keep
-        if over > 0 and self.stop in ("finished", "request budget for this call used up") \
+        if over > 0 and self.stop in ("finished", "request budget for this call used up", "out of turns") \
                 and farm_action(c.page)[0] == "forest" and (status_of(c.page).get("gold") or 0) > keep:
             n, err = bank_trip(c, 0, self.rq)
             self.banked += n
