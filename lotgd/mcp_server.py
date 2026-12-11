@@ -121,7 +121,10 @@ def render(page, note="", check_badnav=True, logout=False):
         out.append("(WARNING: the server rejected that action and re-showed an earlier page. "
                    "Nothing new happened: no gold spent, no turn used. Don't repeat it; "
                    "pick from the menu below.)")
-    out += ["", page.body.plain.strip(), "", "## Menu"]
+    out += ["", page.body.plain.strip()]
+    if page.qr:
+        out += ["", "QR code (scan with an authenticator app; needs a monospace font and a dark background):", *page.qr]
+    out += ["", "## Menu"]
     section = None
     for i, nav in enumerate(page.navs, 1):
         if nav.inline:

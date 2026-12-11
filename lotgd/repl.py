@@ -113,6 +113,8 @@ class Repl:
             return
         con.rule(Text(page.title or "LoTGD", style="bold"), style=self.border)
         con.print(page.body)
+        for row in page.qr:
+            con.print(Text(row, no_wrap=True), overflow="crop")
         con.print()
         self.show_navs(page)
         stats = stat_summary(page, self.c.gear_level)
@@ -159,6 +161,8 @@ class Repl:
                  - (ncols - 1) - 2)
 
         body = list(page.body.wrap(con, bodyw, overflow="fold"))
+        if page.qr:  # TOTP enrollment: the QR scrolls with the page text
+            body += [Text("")] + [Text(row, no_wrap=True) for row in page.qr]
         last = max(0, len(body) - avail)
         self.scroll = max(0, min(self.scroll, last))
         self.page_rows = avail

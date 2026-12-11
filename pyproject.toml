@@ -8,7 +8,7 @@ version = "1.2.0"
 description = "Terminal client for Legend of the Green Dragon web servers"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["requests", "beautifulsoup4", "html5lib", "rich"]
+dependencies = ["requests", "beautifulsoup4", "html5lib", "rich", "segno"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=2,<3"]  # lotgd-mcp server for agentic play; needs Python 3.10+

@@ -9,6 +9,7 @@ from rich.style import Style
 from rich.text import Text
 
 from .colors import style_for
+from .qr import find_otpauth, qr_lines
 
 BLOCK_TAGS = {"p", "div", "table", "tr", "center", "h1", "h2", "h3", "h4", "ul", "ol", "li", "hr", "blockquote"}
 SKIP_TAGS = {"script", "style", "noscript", "head", "title", "select", "textarea", "option"}
@@ -51,6 +52,7 @@ class Page:
     stats: list  # [(label, value)]; value "" marks a section header
     html: str
     bars: dict = field(default_factory=dict)  # label -> (percent, color) from stat bars
+    qr: list = field(default_factory=list)  # QR rows (text) when the page carries an otpauth:// URI
     mail: tuple = None  # (new, old) from the "Ye Olde Mail: N new, M old" link, if shown
     gear: dict = field(default_factory=dict)  # shop table: {"weapon"|"armor": {name: level}}
 
@@ -544,7 +546,19 @@ def parse(html, url=""):
             btn.decompose()
         dbg.decompose()
     for sel in main.find_all("select", attrs={"name": "template"}):
-        sel.find_parent("form").decompose()  # skin picker; we pin our own skin
+        # skin picker; we pin our own skin. On prefs.php it is one row of the big
+        # Preferences form, so only drop the whole form when it is a standalone picker.
+        form = sel.find_parent("form")
+        others = [e for e in form.find_all(["input", "select", "textarea"])
+                  if e is not sel and (e.get("type") or "").lower() not in BUTTON_TYPES] if form else []
+        if form and not others:
+            form.decompose()
+        else:
+            row = sel.find_parent("tr")
+            if row:
+                row.decompose()
+            else:
+                sel.decompose()
 
     side_cell = side.select_one("td.nav") if side else None
     if side_cell:
@@ -567,5 +581,6 @@ def parse(html, url=""):
         html=html,
         bars=bars,
         mail=read_mail_count(soup),
+        qr=(lambda u: qr_lines(u) if u else [])(find_otpauth(body.plain)),
         gear=gear,
     )
