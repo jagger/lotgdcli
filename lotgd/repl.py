@@ -23,6 +23,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .farm import Farm, status_of, bank_all, farm_action, grave_action
+from .flirt import charm_of, flirt_number, flirt_styles
 from .icons import nav_icon, skill_icon
 from .sidebar import header, stat_lines, stat_summary
 from .paths import CACHE_DIR, RAW_DIR
@@ -210,6 +211,8 @@ class Repl:
         lines = []
         section = None
         any_icon = any(nav_icon(n) for n in page.navs if not n.inline)
+        charm = charm_of(page.stats) if any(flirt_number(n.href) for n in page.navs) else None
+        flirt = flirt_styles(charm) if charm is not None else {}
         for i, nav in enumerate(page.navs, 1):
             if nav.inline:  # already numbered in the page text
                 continue
@@ -221,7 +224,9 @@ class Repl:
             key = f"[{nav.key.upper()}]" if nav.key else f"[#{i}]"
             label = re.sub(rf"^\[{re.escape(nav.key)}\]\s*", "", nav.label) if nav.key else nav.label
             icon = nav_icon(nav)
-            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), f"{icon} " if icon else "   " if any_icon else "", label), False))
+            style, note = flirt.get(flirt_number(nav.href), (None, None))
+            lines.append((Text.assemble((key.ljust(6), "bright_cyan"), f"{icon} " if icon else "   " if any_icon else "",
+                                        (label, style or ""), (f"  {note}", "dim") if note else ""), False))
         return lines
 
     @staticmethod

@@ -3,6 +3,10 @@
 All notable changes to lotgdcli. Format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+- **Flirt menu is color-coded by charm:** the Rusty Flagon's flirt options (unmarried characters) show green = the best pick (a sure +1 charm), yellow = a free gamble, grey = no gain, red = a miss costs charm or turns, with the odds beside each option.
+
 ## [1.2.0] - 2026-12-07
 
 - **Ability groups are titled and iconned:** each specialty's abilities sit under their own header ("Thieving Skills (5 points)") with a group icon (MP 🧙, DA 🦇, TS 🥷, LT 🌿, BM 🔥, CL 🙏, other ✨), so a multiclassed character's abilities don't run together.
